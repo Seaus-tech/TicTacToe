@@ -6,6 +6,9 @@ import DefaultBackend
 #endif
 
 import AVFoundation
+#if os(watchOS)
+import WatchKit
+#endif
 import Combine
 
 enum GameResult {
@@ -37,6 +40,8 @@ class GameViewModel: ObservableObject {
     var botLevel: Int = 1
     var activeGameMode: GameMode = .classic
     private var placementHistory: [Int] = []
+    private var xPlacements: [Int] = []
+    private var oPlacements: [Int] = []
     private var moveHistory: [TurnSnapshot] = []
     private var scoreRevision = 0
     private var botMoveWorkItem: DispatchWorkItem?
@@ -47,6 +52,8 @@ class GameViewModel: ObservableObject {
         let gameResult: GameResult
         let winningLine: [Int]?
         let placementHistory: [Int]
+        let xPlacements: [Int]
+        let oPlacements: [Int]
         let scoreX: Int
         let scoreO: Int
         let drawCount: Int
@@ -64,9 +71,12 @@ class GameViewModel: ObservableObject {
 
     init() {
         totalCareerWins = UserDefaults.standard.integer(forKey: "totalCareerWins")
+        #if !os(watchOS)
         setupAudio()
+        #endif
     }
 
+    #if !os(watchOS)
     private func setupAudio() {
         tapPlayer  = makePlayer(for: "tap")
         winPlayer  = makePlayer(for: "win")
@@ -81,6 +91,7 @@ class GameViewModel: ObservableObject {
         }
         return nil
     }
+    #endif
 
     var botPiece: String { humanPiece == "X" ? "O" : "X" }
     var isGameOver: Bool {
@@ -136,6 +147,8 @@ class GameViewModel: ObservableObject {
         moveHistory.removeAll()
         board                = Array(repeating: "", count: 9)
         placementHistory.removeAll()
+        xPlacements.removeAll()
+        oPlacements.removeAll()
         winningLine          = nil
         gameResult           = .ongoing
         opponentDisconnected = false
@@ -181,6 +194,8 @@ class GameViewModel: ObservableObject {
         gameResult = snapshot.gameResult
         winningLine = snapshot.winningLine
         placementHistory = snapshot.placementHistory
+        xPlacements = snapshot.xPlacements
+        oPlacements = snapshot.oPlacements
 
         if scoreRevision == snapshot.scoreRevision {
             scoreX = snapshot.scoreX
@@ -259,7 +274,7 @@ class GameViewModel: ObservableObject {
         guard case .ongoing = gameResult else { return }
         guard board.contains("") else { return }
 
-        if let cell = AILogic.computeMove(board: board, level: botLevel, aiPiece: botPiece) {
+        if let cell = AILogic.computeMove(board: board, level: botLevel, aiPiece: botPiece, gameMode: activeGameMode) {
             var finalBotIndex = cell
             
             if activeGameMode == .gravityDrop {
@@ -293,6 +308,8 @@ class GameViewModel: ObservableObject {
             gameResult: gameResult,
             winningLine: winningLine,
             placementHistory: placementHistory,
+            xPlacements: xPlacements,
+            oPlacements: oPlacements,
             scoreX: scoreX,
             scoreO: scoreO,
             drawCount: drawCount,
@@ -303,15 +320,22 @@ class GameViewModel: ObservableObject {
         ))
         board[index] = token
         placementHistory.append(index)
+        if token == "X" {
+            xPlacements.append(index)
+        } else {
+            oPlacements.append(index)
+        }
         playTap()
 
         if activeGameMode == .quantumFading {
-            let activePlayerMoves = placementHistory.filter { board[$0] == token }
-            if activePlayerMoves.count > 3 {
-                if let oldestIndex = activePlayerMoves.first {
-                    board[oldestIndex] = ""
-                    placementHistory.removeAll(where: { $0 == oldestIndex })
-                }
+            if token == "X" && xPlacements.count > 3 {
+                let oldest = xPlacements.removeFirst()
+                board[oldest] = ""
+                placementHistory.removeAll(where: { $0 == oldest })
+            } else if token == "O" && oPlacements.count > 3 {
+                let oldest = oPlacements.removeFirst()
+                board[oldest] = ""
+                placementHistory.removeAll(where: { $0 == oldest })
             }
         }
 
@@ -359,7 +383,11 @@ class GameViewModel: ObservableObject {
                 return .win(token)
             }
         }
+        // Standard draw: board full
         if !board.contains("") { return .draw }
+        // Quantum Fading draw: pieces keep fading so the board never fills.
+        // Call a draw after 50 total placements with no winner.
+        if activeGameMode == .quantumFading && moveHistory.count >= 50 { return .draw }
         return .ongoing
     }
 
@@ -392,30 +420,41 @@ class GameViewModel: ObservableObject {
     }
 
     private func playTap() {
+        #if os(watchOS)
+        WKInterfaceDevice.current().play(.click)
+        #else
         tapPlayer?.stop(); tapPlayer?.currentTime = 0; tapPlayer?.play()
+        #endif
     }
     private func playWin() {
+        #if os(watchOS)
+        WKInterfaceDevice.current().play(.success)
+        #else
         winPlayer?.stop(); winPlayer?.currentTime = 0; winPlayer?.play()
+        #endif
     }
     private func playDraw() {
+        #if os(watchOS)
+        WKInterfaceDevice.current().play(.notification)
+        #else
         drawPlayer?.stop(); drawPlayer?.currentTime = 0; drawPlayer?.play()
+        #endif
     }
 
     private func hapticImpact() {
-        #if os(iOS)
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
+        #if os(watchOS)
+        WKInterfaceDevice.current().play(.click)
+        #elseif os(iOS)
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         #endif
     }
-    
+
     private func hapticNotification(type: Int) {
-        #if os(iOS)
+        #if os(watchOS)
+        WKInterfaceDevice.current().play(type == 0 ? .success : .failure)
+        #elseif os(iOS)
         let generator = UINotificationFeedbackGenerator()
-        if type == 0 {
-            generator.notificationOccurred(.success)
-        } else {
-            generator.notificationOccurred(.warning)
-        }
-        #endif // os(iOS)
+        generator.notificationOccurred(type == 0 ? .success : .warning)
+        #endif
     }
 }

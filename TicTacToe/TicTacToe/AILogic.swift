@@ -10,13 +10,15 @@ struct AILogic {
     ]
 
     /// Evaluates the board and computes a move based on the selected tier level (1–5).
-    static func computeMove(board: [String], level: Int, aiPiece: String) -> Int? {
+    static func computeMove(board: [String], level: Int, aiPiece: String, gameMode: GameMode = .classic) -> Int? {
         let playerPiece  = aiPiece == "X" ? "O" : "X"
         let emptyIndices = board.indices.filter { board[$0].isEmpty }
         guard !emptyIndices.isEmpty else { return nil }
 
         // ─── TIER 5: Unbeatable Minimax ──────────────────────────────────────────
-        if level >= 5 {
+        // Minimax assumes free placement; in gravityDrop mode it would pick
+        // illegal cells, so fall through to the Tier 4 heuristics instead.
+        if level >= 5 && gameMode != .gravityDrop {
             return minimaxBestMove(board: board, aiPiece: aiPiece)
         }
 

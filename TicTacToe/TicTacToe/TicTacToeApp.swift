@@ -7,11 +7,26 @@ struct TicTacToeApp: App {
     @StateObject private var gameManager = OnlineGameManager()
     @AppStorage("appAppearance") private var appearance = 0
 
+    private var preferredScheme: ColorScheme? {
+        switch appearance { case 1: .light; case 2: .dark; default: nil }
+    }
+
     var body: some Scene {
         WindowGroup {
+            #if os(watchOS)
+            WatchContentView()
+            #elseif os(tvOS)
+            TVContentView()
+            #elseif os(visionOS)
+            VisionContentView()
+                .environmentObject(gameManager)
+                .preferredColorScheme(preferredScheme)
+            #else
+            // iOS + macOS
             ContentView()
                 .environmentObject(gameManager)
-                .preferredColorScheme(appearance == 1 ? .light : appearance == 2 ? .dark : nil)
+                .preferredColorScheme(preferredScheme)
+            #endif
         }
         #if os(macOS)
         .defaultSize(width: 680, height: 600)
@@ -19,6 +34,7 @@ struct TicTacToeApp: App {
         #endif
     }
 }
+
 #else
 import SwiftCrossUI
 import DefaultBackend

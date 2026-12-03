@@ -6,8 +6,65 @@ import SwiftUI
 import SwiftCrossUI
 import DefaultBackend
 #endif
-
 import Combine
+
+// GameKit multiplayer (GKMatch) requires iOS/macOS/tvOS/visionOS.
+// On watchOS we stub out a minimal manager that only handles authentication
+// and leaderboard reporting — no match-making or move relay.
+#if os(watchOS)
+
+class OnlineGameManager: NSObject, ObservableObject {
+    @Published var isPlayerAuthenticated = false
+    @Published var localPlayerName       = "Guest"
+    @Published var authenticationError: String? = nil
+    @Published var currentMatch: AnyObject? = nil   // always nil on watchOS
+
+    var onMoveReceived: ((Int) -> Void)?
+    var onOpponentDisconnected: (() -> Void)?
+    var onMatchStarted: ((Bool) -> Void)?
+    var onResetReceived: (() -> Void)?
+
+    override init() {
+        super.init()
+        authenticateLocalPlayer()
+    }
+
+    func authenticateLocalPlayer() {
+        let local = GKLocalPlayer.local
+        // authenticateHandler is not available on watchOS 10+ — authentication happens automatically.
+        // We just check isAuthenticated after a short delay.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            if local.isAuthenticated {
+                self?.isPlayerAuthenticated = true
+                self?.localPlayerName = local.displayName
+            } else {
+                self?.isPlayerAuthenticated = false
+            }
+        }
+    }
+
+    func reportScoreToLeaderboard(wins: Int) {
+        guard isPlayerAuthenticated else { return }
+        GKLeaderboard.submitScore(wins, context: 0, player: GKLocalPlayer.local,
+                                  leaderboardIDs: ["com.seaus.neogrid.total_wins"]) { _ in }
+    }
+
+    func reportWinAchievement(currentStreakCount: Int) {
+        guard isPlayerAuthenticated else { return }
+        let a = GKAchievement(identifier: "com.seaus.neogrid.win_streak")
+        a.percentComplete = min((Double(currentStreakCount) / 3.0) * 100.0, 100.0)
+        a.showsCompletionBanner = true
+        GKAchievement.report([a]) { (_: Error?) in }
+    }
+
+    // No-ops on watchOS
+    func presentMatchmakerInterface() {}
+    func sendGameMove(cellIndex: Int) {}
+    func sendReset() {}
+    func presentLeaderboard() {}
+}
+
+#else   // iOS, macOS, tvOS, visionOS
 
 // MARK: - Move packet types sent over GKMatch data channel
 private enum PacketType: UInt8 {
@@ -211,3 +268,5 @@ class OnlineGameManager: NSObject, ObservableObject,
         presentViewController(vc)
     }
 }
+
+#endif // !os(watchOS)

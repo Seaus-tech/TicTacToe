@@ -5,13 +5,13 @@ import SwiftCrossUI
 import DefaultBackend
 #endif
 
+// ContentView is the iOS/macOS entry point only.
+// watchOS uses WatchContentView, tvOS uses TVContentView, visionOS uses VisionContentView.
+#if !os(watchOS) && !os(tvOS) && !os(visionOS)
+
 import GameKit
 
-enum MatchMode: Hashable {
-    case online
-    case bot
-    case localPassAndPlay
-}
+// MatchMode is defined in modes.swift (compiled on all platforms)
 
 private enum AppSection: Hashable {
     case play
@@ -177,7 +177,7 @@ struct ContentView: View {
     }
 
     private func newGameRequested() {
-        if activeMode == .bot && !game.isGameOver && !game.board.allSatisfy(\.isEmpty) {
+        if activeMode == .bot {
             showPiecePicker = true
         } else {
             startFreshGame()
@@ -651,3 +651,5 @@ private struct ScoreView: View {
     ContentView()
         .environmentObject(OnlineGameManager())
 }
+
+#endif // !os(watchOS) && !os(tvOS) && !os(visionOS)

@@ -7,7 +7,71 @@ import DefaultBackend
 
 struct WhatsNewView: View {
     @Binding var isPresented: Bool
-    
+
+    var body: some View {
+        #if os(watchOS)
+        WatchWhatsNewView(isPresented: $isPresented)
+        #else
+        FullWhatsNewView(isPresented: $isPresented)
+        #endif
+    }
+}
+
+// MARK: - watchOS: compact release notes
+#if os(watchOS)
+private struct WatchWhatsNewView: View {
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("What's New")
+                        .font(.system(.headline, design: .rounded).weight(.black))
+                        .foregroundStyle(.tint)
+                    Text(ReleaseNotesRegistry.currentVersion)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+
+                ForEach(ReleaseNotesRegistry.latestNotes) { group in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(group.sectionTitle)
+                            .font(.system(size: 9, weight: .semibold, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .kerning(1.1)
+                        ForEach(group.items) { item in
+                            HStack(alignment: .top, spacing: 6) {
+                                Text(item.emoji)
+                                    .font(.system(size: 12))
+                                Text(item.text)
+                                    .font(.system(size: 11, design: .rounded))
+                                    .foregroundStyle(.primary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
+                }
+
+                Button("Continue") { isPresented = false }
+                    .buttonStyle(.borderedProminent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+            }
+            .padding(.horizontal, 4)
+            .padding(.bottom, 8)
+        }
+        .containerBackground(.black.gradient, for: .tabView)
+        .navigationTitle("What's New")
+    }
+}
+#endif
+
+// MARK: - Full layout (iOS / macOS / tvOS / visionOS)
+#if !os(watchOS)
+private struct FullWhatsNewView: View {
+    @Binding var isPresented: Bool
+
     var body: some View {
         VStyleContainer {
             VStack(spacing: 0) {
@@ -83,9 +147,12 @@ struct WhatsNewView: View {
                 }
             }
         }
+        #if !os(watchOS)
         .frame(minWidth: 460, minHeight: 680)
+        #endif
     }
 }
+#endif // !os(watchOS)
 
 // Multiplatform background wrapper helper container frame
 struct VStyleContainer<Content: View>: View {
@@ -94,13 +161,11 @@ struct VStyleContainer<Content: View>: View {
     var body: some View {
         #if os(macOS)
         content.background(VisualEffectView().ignoresSafeArea())
+        #elseif os(watchOS)
+        // watchOS has no UIKit — use plain background
+        content.background(Color.black.opacity(0.9).ignoresSafeArea())
         #else
-        // Create the light and dark colors cleanly first
-        let lightColor = Color(white: 1.0)
-        let darkColor = Color(white: 0.11)
-
-        // Pass those pre-made Color objects into your custom initializer
-        content.background(Color(light: lightColor, dark: darkColor).ignoresSafeArea())
+        content.background(Color(light: Color(white: 1.0), dark: Color(white: 0.11)).ignoresSafeArea())
         #endif
     }
 }
@@ -117,7 +182,8 @@ struct VisualEffectView: NSViewRepresentable {
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 #endif
-// MARK: - Adaptive color helper extension
+// MARK: - Adaptive color helper extension (iOS/macOS only — watchOS uses semantic colors)
+#if !os(watchOS)
 extension Color {
     /// Creates a color that switches between light and dark mode values.
     init(light: Color, dark: Color) {
@@ -161,3 +227,4 @@ private extension UIColor {
     }
 }
 #endif
+#endif // !os(watchOS)
