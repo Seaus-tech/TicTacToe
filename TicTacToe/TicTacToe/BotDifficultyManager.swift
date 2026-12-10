@@ -28,7 +28,7 @@ class BotDifficultyManager: ObservableObject {
             return
         }
         
-        #if !os(watchOS)
+        #if !os(watchOS) && !os(tvOS)
         let levelData = Data(String(level).utf8)
         GKLocalPlayer.local.saveGameData(levelData, withName: saveName) { [weak self] _, error in
             guard let self = self else { return }
@@ -51,7 +51,7 @@ class BotDifficultyManager: ObservableObject {
         
         guard GKLocalPlayer.local.isAuthenticated else { return }
         
-        #if !os(watchOS)
+        #if !os(watchOS) && !os(tvOS)
         GKLocalPlayer.local.fetchSavedGames { [weak self] savedGames, error in
             guard let self = self,
                   let savedGame = savedGames?.first(where: { $0.name == self.saveName }) else { return }
@@ -66,7 +66,7 @@ class BotDifficultyManager: ObservableObject {
                 }
             }
         }
-        #endif
+#endif // !os(watchOS) && !os(tvOS)
     }
     
     // MARK: - Helper Methods

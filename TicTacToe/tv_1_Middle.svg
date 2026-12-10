@@ -1,0 +1,12 @@
+<svg width="800" height="480" viewBox="0 0 800 480" fill="none" xmlns="http://w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tvDivider" x1="230" y1="70" x2="570" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CBD5E1" />
+      <stop offset="100%" stop-color="#94A3B8" />
+    </linearGradient>
+  </defs>
+  <g stroke="url(#tvDivider)" stroke-width="18" stroke-linecap="round">
+    <line x1="400" y1="72" x2="400" y2="408" />
+    <line x1="232" y1="240" x2="568" y2="240" />
+  </g>
+</svg>

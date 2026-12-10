@@ -1,0 +1,10 @@
+<svg width="800" height="480" viewBox="0 0 800 480" fill="none" xmlns="http://w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tvSilverBase" x1="400" y1="0" x2="400" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="65%" stop-color="#F5F7FA" />
+      <stop offset="100%" stop-color="#E4E8F0" />
+    </linearGradient>
+  </defs>
+  <rect width="800" height="480" fill="url(#tvSilverBase)" />
+</svg>

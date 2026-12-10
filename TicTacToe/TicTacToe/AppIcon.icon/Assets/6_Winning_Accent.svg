@@ -1,0 +1,18 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://w3.org">
+  <defs>
+    <linearGradient id="tileGlass" x1="180" y1="580" x2="440" y2="840" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#007AFF" stop-opacity="0.06" />
+    </linearGradient>
+    <linearGradient id="ghostBlue" x1="220" y1="620" x2="400" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#32F5C8" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#0A84FF" stop-opacity="0.35" />
+    </linearGradient>
+  </defs>
+
+  <!-- Slightly Tilted Frosted Tile in Bottom-Left Quadrant -->
+  <g transform="rotate(-7 315 709)">
+    <rect x="200" y="594" width="230" height="230" rx="54" fill="url(#tileGlass)" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="6" />
+    <circle cx="315" cy="709" r="68" stroke="url(#ghostBlue)" stroke-width="38" stroke-dasharray="28 24" stroke-linecap="round" fill="none" />
+  </g>
+</svg>

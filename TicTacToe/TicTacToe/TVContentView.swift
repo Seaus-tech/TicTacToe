@@ -1,326 +1,219 @@
 #if os(tvOS)
 import SwiftUI
 
-// MARK: - tvOS root
-// tvOS uses a focus-engine driven full-screen layout.
-// The board cells are focusable buttons navigated with the Siri Remote D-pad.
-
 struct TVContentView: View {
+    @StateObject private var gameManager = OnlineGameManager()
     @StateObject private var game = GameViewModel()
     @StateObject private var difficultyManager = BotDifficultyManager()
-    @State private var showOptions = false
+
+    @State private var activeMode: MatchMode = .bot
+    @State private var selectedGameMode: GameMode = .classic
+    @State private var botCandidateIndex: Int?
+    @FocusState private var focusedCell: Int?
+    @AppStorage("useLiquidGlass") private var useLiquidGlass = true
 
     var body: some View {
-        ZStack {
-            // Background gradient
-            LinearGradient(
-                colors: [Color(white: 0.08), Color(white: 0.04)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            .ignoresSafeArea()
+        HStack(spacing: 64) {
+            // Left: Large Focus-Reactive Liquid Glass Board
+            VStack(spacing: 28) {
+                HStack(spacing: 12) {
+                    Image(systemName: game.isGameOver ? "flag.checkered" : (isBotThinking ? "sparkles" : "circle.fill"))
+                        .foregroundStyle(game.isGameOver ? AnyShapeStyle(.secondary) : AnyShapeStyle(ApplePieceTheme.color(for: game.currentToken)))
+                        .symbolEffect(.pulse, isActive: isBotThinking)
 
-            HStack(spacing: 60) {
-                // Left: board
-                VStack(spacing: 20) {
-                    TVStatusView(game: game)
-                    TVBoardView(game: game)
+                    Text(game.resultMessage ?? game.turnOwnerLabel)
+                        .font(.title2.weight(.semibold))
                 }
-                .frame(maxWidth: 640)
 
-                // Right: controls panel
-                TVSidePanel(
-                    game: game,
-                    difficultyManager: difficultyManager,
-                    onNewGame: { startNewGame() },
-                    onOptions: { showOptions = true }
-                )
-                .frame(width: 340)
-            }
-            .padding(60)
-        }
-        .sheet(isPresented: $showOptions) {
-            TVOptionsView(
-                difficultyManager: difficultyManager,
-                activeMode: game.matchMode,
-                onModeChange: { mode in
-                    game.matchMode = mode
-                    game.humanPiece = "X"
-                    game.startNewGame()
-                },
-                onDifficultyChange: { level in
-                    difficultyManager.saveDifficultyToCloud(level: level)
-                    game.botLevel = level
-                },
-                onDismiss: { showOptions = false }
-            )
-        }
-        .onAppear {
-            game.matchMode = .bot
-            game.botLevel = difficultyManager.selectedLevel
-        }
-    }
-
-    private func startNewGame() {
-        game.matchMode = game.matchMode
-        game.botLevel = difficultyManager.selectedLevel
-        game.humanPiece = "X"
-        game.startNewGame()
-    }
-}
-
-// MARK: - Status
-private struct TVStatusView: View {
-    @ObservedObject var game: GameViewModel
-
-    var body: some View {
-        Group {
-            if let msg = game.resultMessage {
-                Text(msg)
-                    .font(.title.bold())
-                    .foregroundStyle(resultColor)
-            } else {
-                HStack(spacing: 10) {
-                    Circle()
-                        .fill(game.currentToken == "X" ? Color.blue : Color.orange)
-                        .frame(width: 14, height: 14)
-                    Text(game.turnOwnerLabel)
-                        .font(.title2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .animation(.default, value: game.resultMessage)
-    }
-
-    private var resultColor: Color {
-        guard let msg = game.resultMessage else { return .primary }
-        if msg.contains("Win") { return .green }
-        if msg.contains("Draw") { return .yellow }
-        return .primary
-    }
-}
-
-// MARK: - Board
-// Each cell is a focusable button — the focus engine handles D-pad navigation.
-private struct TVBoardView: View {
-    @ObservedObject var game: GameViewModel
-
-    var body: some View {
-        LazyVGrid(
-            columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3),
-            spacing: 8
-        ) {
-            ForEach(0..<9, id: \.self) { index in
-                TVCell(
-                    piece: game.board[index],
-                    isWinCell: game.winningLine?.contains(index) ?? false,
-                    isDisabled: shouldDisable(index),
-                    action: { game.humanTapped(index: index) }
-                )
-                .aspectRatio(1, contentMode: .fit)
-            }
-        }
-        .background(Color.white.opacity(0.04), in: RoundedRectangle(cornerRadius: 20))
-    }
-
-    private func shouldDisable(_ index: Int) -> Bool {
-        !game.board[index].isEmpty ||
-        game.isGameOver ||
-        (game.matchMode == .bot && game.currentToken == game.botPiece)
-    }
-}
-
-private struct TVCell: View {
-    let piece: String
-    let isWinCell: Bool
-    let isDisabled: Bool
-    let action: () -> Void
-
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(cellBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 16)
-                            .strokeBorder(isWinCell ? winColor : .clear, lineWidth: 4)
-                    )
-                    .scaleEffect(focused ? 1.06 : 1.0)
-                    .animation(.spring(response: 0.25, dampingFraction: 0.7), value: focused)
-
-                if !piece.isEmpty {
-                    Text(piece)
-                        .font(.system(size: 72, weight: .bold, design: .rounded))
-                        .foregroundStyle(piece == "X" ? .blue : .orange)
-                        .transition(.scale.combined(with: .opacity))
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .focused($focused)
-        .disabled(isDisabled)
-        .animation(.snappy, value: piece)
-        .animation(.easeInOut(duration: 0.3), value: isWinCell)
-        // tvOS accessibility
-        .accessibilityLabel(piece.isEmpty ? "Empty cell" : piece)
-    }
-
-    private var cellBackground: Color {
-        if isWinCell { return winColor.opacity(0.2) }
-        if focused   { return .white.opacity(0.12) }
-        return .white.opacity(0.05)
-    }
-
-    private var winColor: Color { piece == "X" ? .blue : .orange }
-}
-
-// MARK: - Side panel
-private struct TVSidePanel: View {
-    @ObservedObject var game: GameViewModel
-    @ObservedObject var difficultyManager: BotDifficultyManager
-    let onNewGame: () -> Void
-    let onOptions: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            // Scores
-            VStack(spacing: 12) {
-                TVScoreRow(label: "X", value: game.scoreX, color: .blue)
-                TVScoreRow(label: "O", value: game.scoreO, color: .orange)
-                TVScoreRow(label: "Draws", value: game.drawCount, color: .secondary)
-            }
-            .padding(20)
-            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
-
-            if game.winStreak > 1 {
-                Label("\(game.winStreak) win streak 🔥", systemImage: "flame")
-                    .font(.headline)
-                    .foregroundStyle(.orange)
-            }
-
-            Spacer()
-
-            VStack(spacing: 14) {
-                Button("New Game", action: onNewGame)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-
-                Button {
-                    game.undoMove()
-                } label: {
-                    Label("Undo", systemImage: "arrow.uturn.backward")
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.large)
-                .frame(maxWidth: .infinity)
-                .disabled(!game.canUndo)
-
-                Button("Options", action: onOptions)
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                    .frame(maxWidth: .infinity)
-            }
-        }
-    }
-}
-
-private struct TVScoreRow: View {
-    let label: String
-    let value: Int
-    let color: Color
-
-    var body: some View {
-        HStack {
-            Text(label).foregroundStyle(color)
-            Spacer()
-            Text(value, format: .number)
-                .contentTransition(.numericText())
-        }
-        .font(.title3.weight(.semibold))
-    }
-}
-
-// MARK: - Options sheet (tvOS)
-private struct TVOptionsView: View {
-    @ObservedObject var difficultyManager: BotDifficultyManager
-    let activeMode: MatchMode
-    let onModeChange: (MatchMode) -> Void
-    let onDifficultyChange: (Int) -> Void
-    let onDismiss: () -> Void
-
-    private let tiers = [(1, "Rookie"), (2, "Cadet"), (3, "Tactician"), (4, "Veteran"), (5, "Nemesis")]
-
-    var body: some View {
-        VStack(spacing: 40) {
-            Text("Game Options")
-                .font(.largeTitle.bold())
-
-            HStack(spacing: 30) {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Mode").font(.title2.weight(.semibold))
-                    HStack(spacing: 16) {
-                        TVOptionButton(label: "vs Bot",
-                                       isSelected: activeMode == .bot) {
-                            onModeChange(.bot)
-                        }
-                        TVOptionButton(label: "2 Players",
-                                       isSelected: activeMode == .localPassAndPlay) {
-                            onModeChange(.localPassAndPlay)
-                        }
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.flexible(), spacing: 20), count: 3),
+                    spacing: 20
+                ) {
+                    ForEach(0..<9) { index in
+                        tvCell(for: index)
+                            .aspectRatio(1, contentMode: .fit)
                     }
                 }
+                .padding(24)
+                .appleBoardGlass(
+                    enabled: useLiquidGlass,
+                    in: RoundedRectangle(cornerRadius: 36, style: .continuous)
+                )
+                .frame(width: 620, height: 620)
+                .task(id: isBotThinking) {
+                    guard isBotThinking else {
+                        botCandidateIndex = nil
+                        return
+                    }
+                    while !Task.isCancelled {
+                        let openCells = game.board.indices.filter { game.board[$0].isEmpty }
+                        guard !openCells.isEmpty else { break }
+                        let choices = openCells.filter { $0 != botCandidateIndex }
+                        botCandidateIndex = (choices.isEmpty ? openCells : choices).randomElement()
+                        try? await Task.sleep(for: .milliseconds(160))
+                    }
+                }
+            }
+
+            // Right: Apple TV Score & Controls Panel
+            VStack(alignment: .leading, spacing: 28) {
+                Text("Tic Tac Toe")
+                    .font(.largeTitle.weight(.bold))
+
+                HStack(spacing: 0) {
+                    tvScoreItem(title: "X", value: game.scoreX, color: ApplePieceTheme.xColor)
+                    Divider().frame(height: 54)
+                    tvScoreItem(title: "Draws", value: game.drawCount, color: .secondary)
+                    Divider().frame(height: 54)
+                    tvScoreItem(title: "O", value: game.scoreO, color: ApplePieceTheme.oColor)
+                }
+                .padding(.vertical, 16)
+                .appleBoardGlass(
+                    enabled: useLiquidGlass,
+                    in: RoundedRectangle(cornerRadius: 24, style: .continuous)
+                )
 
                 VStack(alignment: .leading, spacing: 16) {
-                    Text("Difficulty").font(.title2.weight(.semibold))
-                    HStack(spacing: 16) {
-                        ForEach(tiers, id: \.0) { level, name in
-                            TVOptionButton(
-                                label: name,
-                                isSelected: difficultyManager.selectedLevel == level
-                            ) {
-                                onDifficultyChange(level)
+                    Picker("Mode", selection: $activeMode) {
+                        Text("Play Bot").tag(MatchMode.bot)
+                        Text("Two Players").tag(MatchMode.localPassAndPlay)
+                    }
+                    .pickerStyle(.segmented)
+
+                    Picker("Rules", selection: $selectedGameMode) {
+                        ForEach(GameMode.allCases) { mode in
+                            Text(mode.rawValue).tag(mode)
+                        }
+                    }
+
+                    if activeMode == .bot {
+                        Picker("Difficulty", selection: Binding(
+                            get: { difficultyManager.selectedLevel },
+                            set: { level in
+                                difficultyManager.saveDifficultyToCloud(level: level)
+                                game.botLevel = level
+                                startFreshGame()
                             }
+                        )) {
+                            Text("Rookie").tag(1)
+                            Text("Cadet").tag(2)
+                            Text("Tactician").tag(3)
+                            Text("Veteran").tag(4)
+                            Text("Nemesis").tag(5)
                         }
+                    }
+
+                    Toggle("Liquid Glass", isOn: $useLiquidGlass)
+                }
+
+                HStack(spacing: 20) {
+                    Button {
+                        game.undoMove()
+                    } label: {
+                        Label("Undo", systemImage: "arrow.uturn.backward")
+                    }
+                    .disabled(!game.canUndo)
+
+                    Button("New Game", action: startFreshGame)
+                        .buttonStyle(.borderedProminent)
+
+                    if gameManager.isPlayerAuthenticated {
+                        Button("Online", action: gameManager.presentMatchmakerInterface)
                     }
                 }
             }
-
-            Button("Done", action: onDismiss)
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+            .frame(width: 520)
         }
         .padding(60)
-    }
-}
-
-private struct TVOptionButton: View {
-    let label: String
-    let isSelected: Bool
-    let action: () -> Void
-
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        Button(action: action) {
-            Text(label)
-                .font(.headline)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 14)
-                .background(isSelected ? Color.accentColor.opacity(0.3) : Color.white.opacity(0.07),
-                            in: RoundedRectangle(cornerRadius: 12))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12)
-                        .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 3)
-                )
-                .scaleEffect(focused ? 1.05 : 1.0)
-                .animation(.spring(response: 0.25), value: focused)
+        .onAppear(perform: setupGame)
+        .onChange(of: selectedGameMode) { _, newMode in
+            game.activeGameMode = newMode
+            startFreshGame()
         }
-        .buttonStyle(.plain)
-        .focused($focused)
+        .onChange(of: activeMode) { _, newMode in
+            game.matchMode = newMode
+            startFreshGame()
+        }
+    }
+
+    private var isBotThinking: Bool {
+        !game.isGameOver && activeMode == .bot && game.currentToken == game.botPiece
+    }
+
+    private func tvScoreItem(title: String, value: Int, color: Color) -> some View {
+        VStack(spacing: 4) {
+            Text(title)
+                .font(.headline)
+                .foregroundStyle(color)
+            Text(value, format: .number)
+                .font(.title.weight(.bold))
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func tvCell(for index: Int) -> some View {
+        let piece = game.board[index]
+        let isWinning = game.winningLine?.contains(index) == true
+        let isFocused = focusedCell == index
+        let isConsidering = isBotThinking && botCandidateIndex == index
+        let disabled = !piece.isEmpty || game.isGameOver || isBotThinking
+        let cellShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+
+        let tint: Color? = {
+            if isWinning, !piece.isEmpty { return ApplePieceTheme.color(for: piece) }
+            if isFocused, !disabled { return ApplePieceTheme.color(for: game.currentToken) }
+            if isConsidering { return ApplePieceTheme.color(for: game.currentToken) }
+            return nil
+        }()
+
+        return Button {
+            game.humanTapped(index: index)
+        } label: {
+            ZStack {
+                Color.clear
+                    .appleBoardGlass(
+                        enabled: useLiquidGlass,
+                        in: cellShape,
+                        tint: tint,
+                        interactive: !disabled
+                    )
+
+                if !piece.isEmpty {
+                    Image(systemName: piece == "X" ? "xmark" : "circle")
+                        .font(.system(size: 74, weight: .heavy, design: .rounded))
+                        .foregroundStyle(ApplePieceTheme.gradient(for: piece))
+                        .transition(.scale(scale: 0.72).combined(with: .opacity))
+                } else if (isFocused && !disabled) || isConsidering {
+                    Image(systemName: game.currentToken == "X" ? "xmark" : "circle")
+                        .font(.system(size: 68, weight: .bold, design: .rounded))
+                        .foregroundStyle(ApplePieceTheme.color(for: game.currentToken).opacity(0.32))
+                }
+            }
+            .rotationEffect(.degrees(isWinning ? -4 : ((isFocused && !disabled) || isConsidering ? -2.5 : 0)))
+            .scaleEffect((isFocused && !disabled) || isConsidering ? 1.04 : 1.0)
+            .animation(.spring(response: 0.28, dampingFraction: 0.72), value: piece)
+            .animation(.easeOut(duration: 0.16), value: isFocused)
+            .animation(.easeInOut(duration: 0.14), value: isConsidering)
+        }
+        .buttonStyle(.card)
+        .focused($focusedCell, equals: index)
+        .disabled(disabled)
+    }
+
+    private func setupGame() {
+        game.onlineManager = gameManager
+        game.matchMode = activeMode
+        game.activeGameMode = selectedGameMode
+        game.botLevel = difficultyManager.selectedLevel
+        difficultyManager.fetchDifficulty()
+        startFreshGame()
+    }
+
+    private func startFreshGame() {
+        game.matchMode = activeMode
+        game.botLevel = difficultyManager.selectedLevel
+        game.startNewGame(keepPiece: true)
     }
 }
-#endif
+#endif // os(tvOS)

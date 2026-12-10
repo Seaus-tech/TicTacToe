@@ -1,0 +1,11 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://w3.org">
+  <defs>
+    <linearGradient id="appleBlueRing" x1="360" y1="360" x2="860" y2="860" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="50%" stop-color="#0EA5E9" />
+      <stop offset="100%" stop-color="#2563EB" />
+    </linearGradient>
+  </defs>
+  
+  <circle cx="610" cy="610" r="215" stroke="url(#appleBlueRing)" stroke-width="115" />
+</svg>
