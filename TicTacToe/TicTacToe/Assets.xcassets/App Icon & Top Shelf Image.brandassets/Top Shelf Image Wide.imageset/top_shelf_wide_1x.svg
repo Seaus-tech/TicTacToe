@@ -4,30 +4,74 @@
           <stop offset="0%" stop-color="#1A1F2E"/>
           <stop offset="100%" stop-color="#07090E"/>
         </radialGradient>
-        <radialGradient id="tsPink" cx="38%" cy="45%" r="40%">
-          <stop offset="0%" stop-color="#FF2D55" stop-opacity="0.22"/>
+        <radialGradient id="tsPink" cx="28%" cy="45%" r="42%">
+          <stop offset="0%" stop-color="#FF2D55" stop-opacity="0.26"/>
           <stop offset="100%" stop-color="#FF2D55" stop-opacity="0"/>
         </radialGradient>
-        <radialGradient id="tsBlue" cx="62%" cy="45%" r="40%">
-          <stop offset="0%" stop-color="#007AFF" stop-opacity="0.22"/>
+        <radialGradient id="tsBlue" cx="72%" cy="45%" r="42%">
+          <stop offset="0%" stop-color="#007AFF" stop-opacity="0.26"/>
           <stop offset="100%" stop-color="#007AFF" stop-opacity="0"/>
         </radialGradient>
       </defs>
 
+      <!-- Dark Obsidian Base + Ambient Glows -->
       <rect width="2320" height="720" fill="url(#tsBase)"/>
       <rect width="2320" height="720" fill="url(#tsPink)"/>
       <rect width="2320" height="720" fill="url(#tsBlue)"/>
 
-      <g stroke="#94A3B8" stroke-opacity="0.18" stroke-width="14" stroke-linecap="round">
-        <line x1="1160" y1="130" x2="1160" y2="590"/>
-        <line x1="930" y1="360" x2="1390" y2="360"/>
+      <!-- Left: Hero Icon Emblem -->
+      <g transform="translate(520, 140)">
+        <g stroke="#94A3B8" stroke-opacity="0.35" stroke-width="14" stroke-linecap="round">
+          <line x1="200" y1="20" x2="200" y2="380"/>
+          <line x1="20" y1="200" x2="380" y2="200"/>
+        </g>
+        <g stroke="#FF2D55" stroke-width="24" stroke-linecap="round">
+          <line x1="65" y1="65" x2="145" y2="145"/>
+          <line x1="145" y1="65" x2="65" y2="145"/>
+          <line x1="255" y1="255" x2="335" y2="335"/>
+          <line x1="335" y1="255" x2="255" y2="335"/>
+        </g>
+        <circle cx="295" cy="105" r="42" stroke="#007AFF" stroke-width="24" fill="none"/>
+        <g transform="rotate(-7 105 295)">
+          <rect x="52" y="242" width="106" height="106" rx="24" fill="#38BDF8" fill-opacity="0.22" stroke="#38BDF8" stroke-opacity="0.45" stroke-width="4"/>
+          <circle cx="105" cy="295" r="30" stroke="#38BDF8" stroke-opacity="0.65" stroke-width="16" stroke-dasharray="14 12" stroke-linecap="round" fill="none"/>
+        </g>
       </g>
 
-      <g stroke="#FF2D55" stroke-opacity="0.32" stroke-width="24" stroke-linecap="round">
-        <line x1="990" y1="190" x2="1090" y2="290"/>
-        <line x1="1090" y1="190" x2="990" y2="290"/>
-        <line x1="1230" y1="430" x2="1330" y2="530"/>
-        <line x1="1330" y1="430" x2="1230" y2="530"/>
+      <!-- Center: Game Center Compatibility Pill Badge -->
+      <g transform="translate(970, 315)">
+        <rect x="0" y="0" width="380" height="68" rx="34" fill="#FFFFFF" fill-opacity="0.08" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+        <!-- Game Center Multi-Color Bubbles -->
+        <circle cx="44" cy="28" r="11" fill="#FF2D55" fill-opacity="0.9"/>
+        <circle cx="58" cy="28" r="11" fill="#FFCC00" fill-opacity="0.9"/>
+        <circle cx="44" cy="41" r="11" fill="#34C759" fill-opacity="0.9"/>
+        <circle cx="58" cy="41" r="11" fill="#007AFF" fill-opacity="0.9"/>
+        <text x="86" y="42" fill="#FFFFFF" fill-opacity="0.92" font-family="-apple-system, SF Pro Rounded, sans-serif" font-size="24" font-weight="600">Game Center Ready</text>
       </g>
-      <circle cx="1280" cy="240" r="54" stroke="#007AFF" stroke-opacity="0.32" stroke-width="24" fill="none"/>
+
+      <!-- Right: Tilted 3x3 Liquid Glass Board Preview -->
+      <g transform="translate(1480, 145) rotate(6 195 195)">
+        <rect x="0" y="0" width="390" height="390" rx="44" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.18" stroke-width="3"/>
+        <!-- 9 Frosted Cells -->
+        <rect x="24" y="24" width="102" height="102" rx="22" fill="#007AFF" fill-opacity="0.18" stroke="#007AFF" stroke-opacity="0.45" stroke-width="2"/>
+        <rect x="144" y="24" width="102" height="102" rx="22" fill="#FFFFFF" fill-opacity="0.06"/>
+        <rect x="264" y="24" width="102" height="102" rx="22" fill="#FF2D55" fill-opacity="0.18" stroke="#FF2D55" stroke-opacity="0.45" stroke-width="2"/>
+
+        <rect x="24" y="144" width="102" height="102" rx="22" fill="#FFFFFF" fill-opacity="0.06"/>
+        <rect x="144" y="144" width="102" height="102" rx="22" fill="#007AFF" fill-opacity="0.18" stroke="#007AFF" stroke-opacity="0.45" stroke-width="2"/>
+        <rect x="264" y="144" width="102" height="102" rx="22" fill="#FFFFFF" fill-opacity="0.06"/>
+
+        <rect x="24" y="264" width="102" height="102" rx="22" fill="#FF2D55" fill-opacity="0.18" stroke="#FF2D55" stroke-opacity="0.45" stroke-width="2"/>
+        <rect x="144" y="264" width="102" height="102" rx="22" fill="#FFFFFF" fill-opacity="0.06"/>
+        <rect x="264" y="264" width="102" height="102" rx="22" fill="#007AFF" fill-opacity="0.24" stroke="#007AFF" stroke-opacity="0.65" stroke-width="3"/>
+
+        <!-- Sample Pieces on Preview Board -->
+        <g stroke="#007AFF" stroke-width="14" stroke-linecap="round">
+          <line x1="52" y1="52" x2="98" y2="98"/><line x1="98" y1="52" x2="52" y2="98"/>
+          <line x1="172" y1="172" x2="218" y2="218"/><line x1="218" y1="172" x2="172" y2="218"/>
+          <line x1="292" y1="292" x2="338" y2="338"/><line x1="338" y1="292" x2="292" y2="338"/>
+        </g>
+        <circle cx="315" cy="75" r="24" stroke="#FF2D55" stroke-width="14" fill="none"/>
+        <circle cx="75" cy="315" r="24" stroke="#FF2D55" stroke-width="14" fill="none"/>
+      </g>
     </svg>

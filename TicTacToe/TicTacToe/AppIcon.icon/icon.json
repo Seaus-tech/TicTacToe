@@ -53,7 +53,14 @@
           "fill" : "none",
           "hidden" : false,
           "image-name" : "6_Winning_Accent.svg",
-          "name" : "6_Winning_Accent"
+          "name" : "6_Winning_Accent",
+          "position" : {
+            "scale" : 1,
+            "translation-in-points" : [
+              0,
+              0
+            ]
+          }
         },
         {
           "hidden" : true,
@@ -101,8 +108,13 @@
           "name" : "1_Background_Light"
         },
         {
+          "blend-mode" : "normal",
+          "fill" : "automatic",
+          "glass" : true,
+          "hidden" : false,
           "image-name" : "1_Background_Dark.svg",
           "name" : "1_Background_Dark",
+          "opacity" : 1,
           "position" : {
             "scale" : 1.07,
             "translation-in-points" : [

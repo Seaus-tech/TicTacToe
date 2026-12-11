@@ -6,7 +6,7 @@ import DefaultBackend
 #endif
 
 // Tier names — personality matters
-private let tierNames = ["Rookie", "Cadet", "Tactician", "Veteran", "Nemesis"]
+private let tierNames = ["Easy", "Normal", "Medium", "Hard", "Super Hard"]
 private let tierColors: [Color] = [.green, .teal, .blue, .purple, .red]
 
 struct DifficultySelectorView<M: ObservableObject>: View {

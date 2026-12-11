@@ -653,11 +653,11 @@ private struct GameSidebar: View {
         if activeMode == .bot {
         Section("Bot") {
         Picker("Difficulty", selection: $difficulty) {
-        Text("Rookie").tag(1)
-        Text("Cadet").tag(2)
-        Text("Tactician").tag(3)
-        Text("Veteran").tag(4)
-        Text("Nemesis").tag(5)
+        Text("Easy").tag(1)
+        Text("Normal").tag(2)
+        Text("Medium").tag(3)
+        Text("Hard").tag(4)
+        Text("Super Hard").tag(5)
         }
         }
         }
