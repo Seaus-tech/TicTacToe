@@ -8,14 +8,19 @@ struct TVContentView: View {
 
     @State private var activeMode: MatchMode = .bot
     @State private var selectedGameMode: GameMode = .classic
+    @State private var selectedBoardSize: BoardSize = .three
     @State private var botCandidateIndex: Int?
     @FocusState private var focusedCell: Int?
     @AppStorage("useLiquidGlass") private var useLiquidGlass = true
 
     var body: some View {
-        HStack(spacing: 64) {
-            // Left: Large Focus-Reactive Liquid Glass Board
-            VStack(spacing: 28) {
+        let n = selectedBoardSize.dimension
+        let count = n * n
+        let spacing: CGFloat = n <= 4 ? 18 : (n <= 8 ? 8 : 4)
+        let trayPadding: CGFloat = n <= 4 ? 22 : 12
+
+        HStack(spacing: 56) {
+            VStack(spacing: 24) {
                 HStack(spacing: 12) {
                     Image(systemName: game.isGameOver ? "flag.checkered" : (isBotThinking ? "sparkles" : "circle.fill"))
                         .foregroundStyle(game.isGameOver ? AnyShapeStyle(.secondary) : AnyShapeStyle(ApplePieceTheme.color(for: game.currentToken)))
@@ -23,23 +28,27 @@ struct TVContentView: View {
 
                     Text(game.resultMessage ?? game.turnOwnerLabel)
                         .font(.title2.weight(.semibold))
+
+                    Text("•  " + selectedBoardSize.subtitle)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
 
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.flexible(), spacing: 20), count: 3),
-                    spacing: 20
+                    columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: n),
+                    spacing: spacing
                 ) {
-                    ForEach(0..<9) { index in
-                        tvCell(for: index)
+                    ForEach(0..<count, id: \.self) { index in
+                        tvCell(for: index, dimension: n)
                             .aspectRatio(1, contentMode: .fit)
                     }
                 }
-                .padding(24)
+                .padding(trayPadding)
                 .appleBoardGlass(
                     enabled: useLiquidGlass,
-                    in: RoundedRectangle(cornerRadius: 36, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: n <= 5 ? 36 : 24, style: .continuous)
                 )
-                .frame(width: 620, height: 620)
+                .frame(width: 680, height: 680)
                 .task(id: isBotThinking) {
                     guard isBotThinking else {
                         botCandidateIndex = nil
@@ -55,8 +64,7 @@ struct TVContentView: View {
                 }
             }
 
-            // Right: Apple TV Score & Controls Panel
-            VStack(alignment: .leading, spacing: 28) {
+            VStack(alignment: .leading, spacing: 24) {
                 Text("Tic Tac Toe")
                     .font(.largeTitle.weight(.bold))
 
@@ -73,12 +81,18 @@ struct TVContentView: View {
                     in: RoundedRectangle(cornerRadius: 24, style: .continuous)
                 )
 
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 14) {
                     Picker("Mode", selection: $activeMode) {
                         Text("Play Bot").tag(MatchMode.bot)
                         Text("Two Players").tag(MatchMode.localPassAndPlay)
                     }
                     .pickerStyle(.segmented)
+
+                    Picker("Grid Size", selection: $selectedBoardSize) {
+                        ForEach(BoardSize.allCases) { size in
+                            Text(size.subtitle).tag(size)
+                        }
+                    }
 
                     Picker("Rules", selection: $selectedGameMode) {
                         ForEach(GameMode.allCases) { mode in
@@ -106,7 +120,7 @@ struct TVContentView: View {
                     Toggle("Liquid Glass", isOn: $useLiquidGlass)
                 }
 
-                HStack(spacing: 20) {
+                HStack(spacing: 18) {
                     Button {
                         game.undoMove()
                     } label: {
@@ -116,18 +130,35 @@ struct TVContentView: View {
 
                     Button("New Game", action: startFreshGame)
                         .buttonStyle(.borderedProminent)
+                }
+
+                HStack(spacing: 12) {
+                    Image(systemName: "gamecontroller.fill")
+                        .foregroundStyle(gameManager.isPlayerAuthenticated ? .green : .secondary)
+                    Text(gameManager.isPlayerAuthenticated ? "Game Center Connected" : "Game Center Ready")
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
 
                     if gameManager.isPlayerAuthenticated {
                         Button("Online", action: gameManager.presentMatchmakerInterface)
+                        Button(action: gameManager.presentLeaderboard) {
+                            Label("Leaderboard", systemImage: "trophy.fill")
+                        }
                     }
                 }
             }
             .frame(width: 520)
         }
-        .padding(60)
+        .padding(50)
         .onAppear(perform: setupGame)
         .onChange(of: selectedGameMode) { _, newMode in
             game.activeGameMode = newMode
+            startFreshGame()
+        }
+        .onChange(of: selectedBoardSize) { _, newSize in
+            game.boardSize = newSize
             startFreshGame()
         }
         .onChange(of: activeMode) { _, newMode in
@@ -152,13 +183,15 @@ struct TVContentView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func tvCell(for index: Int) -> some View {
-        let piece = game.board[index]
+    private func tvCell(for index: Int, dimension: Int) -> some View {
+        let piece = game.board.indices.contains(index) ? game.board[index] : ""
         let isWinning = game.winningLine?.contains(index) == true
         let isFocused = focusedCell == index
         let isConsidering = isBotThinking && botCandidateIndex == index
         let disabled = !piece.isEmpty || game.isGameOver || isBotThinking
-        let cellShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let cellRadius: CGFloat = dimension <= 4 ? 22 : (dimension <= 8 ? 12 : 7)
+        let cellShape = RoundedRectangle(cornerRadius: cellRadius, style: .continuous)
+        let glyphSize: CGFloat = dimension == 3 ? 72 : (dimension == 4 ? 52 : (dimension == 5 ? 40 : (dimension == 8 ? 24 : 15)))
 
         let tint: Color? = {
             if isWinning, !piece.isEmpty { return ApplePieceTheme.color(for: piece) }
@@ -168,52 +201,52 @@ struct TVContentView: View {
         }()
 
         return Button {
-            game.humanTapped(index: index)
+            game.humanTapped(index)
         } label: {
             ZStack {
                 Color.clear
                     .appleBoardGlass(
-                        enabled: useLiquidGlass,
+                        enabled: useLiquidGlass && dimension <= 8,
                         in: cellShape,
                         tint: tint,
-                        interactive: !disabled
+                        interactive: !disabled && dimension <= 5
                     )
 
                 if !piece.isEmpty {
                     Image(systemName: piece == "X" ? "xmark" : "circle")
-                        .font(.system(size: 74, weight: .heavy, design: .rounded))
+                        .font(.system(size: glyphSize, weight: .heavy, design: .rounded))
                         .foregroundStyle(ApplePieceTheme.gradient(for: piece))
                         .transition(.scale(scale: 0.72).combined(with: .opacity))
                 } else if (isFocused && !disabled) || isConsidering {
                     Image(systemName: game.currentToken == "X" ? "xmark" : "circle")
-                        .font(.system(size: 68, weight: .bold, design: .rounded))
+                        .font(.system(size: glyphSize * 0.9, weight: .bold, design: .rounded))
                         .foregroundStyle(ApplePieceTheme.color(for: game.currentToken).opacity(0.32))
-                }
-            }
-            .rotationEffect(.degrees(isWinning ? -4 : ((isFocused && !disabled) || isConsidering ? -2.5 : 0)))
-            .scaleEffect((isFocused && !disabled) || isConsidering ? 1.04 : 1.0)
-            .animation(.spring(response: 0.28, dampingFraction: 0.72), value: piece)
-            .animation(.easeOut(duration: 0.16), value: isFocused)
-            .animation(.easeInOut(duration: 0.14), value: isConsidering)
-        }
-        .buttonStyle(.card)
-        .focused($focusedCell, equals: index)
-        .disabled(disabled)
-    }
-
-    private func setupGame() {
-        game.onlineManager = gameManager
-        game.matchMode = activeMode
-        game.activeGameMode = selectedGameMode
-        game.botLevel = difficultyManager.selectedLevel
-        difficultyManager.fetchDifficulty()
-        startFreshGame()
-    }
-
-    private func startFreshGame() {
-        game.matchMode = activeMode
-        game.botLevel = difficultyManager.selectedLevel
-        game.startNewGame(keepPiece: true)
-    }
+}
+}
+.rotationEffect(.degrees(isWinning ? -4 : (((isFocused && !disabled) || isConsidering) && dimension <= 5 ? -2.5 : 0)))
+.scaleEffect(((isFocused && !disabled) || isConsidering) && dimension <= 5 ? 1.04 : 1.0)
+.animation(.spring(response: 0.28, dampingFraction: 0.72), value: piece)
+.animation(.easeOut(duration: 0.16), value: isFocused)
+.animation(.easeInOut(duration: 0.14), value: isConsidering)
+}
+.buttonStyle(.card)
+.focused($focusedCell, equals: index)
+.disabled(disabled)
+}
+private func setupGame() {
+game.onlineManager = gameManager
+game.matchMode = activeMode
+game.activeGameMode = selectedGameMode
+game.boardSize = selectedBoardSize
+game.botLevel = difficultyManager.selectedLevel
+difficultyManager.fetchDifficulty()
+startFreshGame()
+}
+private func startFreshGame() {
+game.matchMode = activeMode
+game.boardSize = selectedBoardSize
+game.botLevel = difficultyManager.selectedLevel
+game.startNewGame(keepPiece: true)
+}
 }
 #endif // os(tvOS)
