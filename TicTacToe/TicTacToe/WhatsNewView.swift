@@ -13,135 +13,101 @@ struct WhatsNewView: View {
 
     private let features: [WhatsNewFeature] = [
         WhatsNewFeature(
-            symbol: "square.grid.3x3.topleft.filled",
-            color: ApplePieceTheme.xColor,
-            title: "Mega Grid Sizes",
-            subtitle: "Play classic 3×3 or expand up to 4×4, 5×5, 8×8, 12×12, and 15×15 Gomoku boards."
-        ),
-        WhatsNewFeature(
-            symbol: "sparkles",
+            symbol: "person.2.wave.2.fill",
             color: ApplePieceTheme.oColor,
-            title: "Liquid Glass Design",
-            subtitle: "Sculpted frosted glass tiles, specular highlights, and vibrant Red X and Blue O pieces."
+            title: "Instant Game Center Invites & Coin Flip",
+            subtitle: "Jump straight into live matches from invites, see your rival’s gamertag, and vote on who goes first with a hardware-random coin flip."
         ),
         WhatsNewFeature(
-            symbol: "brain.head.profile",
-            color: .purple,
-            title: "Smarter Adaptive AI",
-            subtitle: "Five kid-friendly levels from Easy to Super Hard, powered by threat-space search on large grids."
+            symbol: "trophy.fill",
+            color: .yellow,
+            title: "Game Center Achievements",
+            subtitle: "Unlock achievements for your first win, beating Super Hard AI, conquering 15×15 boards, and hitting 5-game win streaks."
         ),
         WhatsNewFeature(
-            symbol: "clock.arrow.circlepath",
+            symbol: "square.grid.3x3.square",
+            color: ApplePieceTheme.xColor,
+            title: "Ultimate 9×9 & Chaos Modifiers",
+            subtitle: "Conquer the 9×9 Meta-Grid, unleash Shield, Swap, and 2×2 Bomb power-ups, scout through Fog of War, or race the Blitz Clock."
+        ),
+        WhatsNewFeature(
+            symbol: "crown.fill",
             color: .orange,
-            title: "Move-by-Move Replay",
-            subtitle: "Review any finished match step by step to spot winning forks and clever blocks."
+            title: "Daily Puzzles, Boss Ladder & Tournaments",
+            subtitle: "Solve daily tactical puzzles, defeat 6 themed Grid Masters, or host a 4-player living-room knockout bracket."
+        ),
+        WhatsNewFeature(
+            symbol: "graduationcap.fill",
+            color: .green,
+            title: "5-Lesson Tutorial & Tie Predictor",
+            subtitle: "Master center control and triangle forks in the interactive tutorial, plus get live move hints and inevitable-tie alerts."
+        ),
+        WhatsNewFeature(
+            symbol: "paintbrush.fill",
+            color: .purple,
+            title: "Piece Skins, Neon Palettes & Sound",
+            subtitle: "Customize X and O with Flame & Ice or Sun & Moon skins, switch neon themes, and feel synthesized audio and haptics."
         )
     ]
 
     var body: some View {
-        #if os(watchOS)
-        watchBody
-        #else
-        standardBody
-        #endif
-    }
-
-    private var standardBody: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 8) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 38, weight: .bold))
-                    .foregroundStyle(ApplePieceTheme.oGradient)
-                    .padding(.bottom, 4)
-
-                Text("What’s New")
-                    .font(.largeTitle.weight(.bold))
-
-                Text("Version " + appVersion)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.top, 8)
-
+        NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(features) { feature in
-                        HStack(alignment: .top, spacing: 14) {
-                            Image(systemName: feature.symbol)
-                                .font(.title2.weight(.semibold))
-                                .foregroundStyle(feature.color)
-                                .frame(width: 34, height: 34)
+                VStack(spacing: 24) {
+                    VStack(spacing: 8) {
+                        Text("What’s New in NEO-GRID")
+                            .font(.title.weight(.heavy))
+                            .multilineTextAlignment(.center)
 
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(feature.title)
-                                    .font(.headline)
+                        Text("Version 1.1 brings new arenas, Game Center upgrades, and tactical tools.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.top, 8)
 
-                                Text(feature.subtitle)
-                                    .font(.subheadline)
-                                    .foregroundStyle(.secondary)
-                                    .fixedSize(horizontal: false, vertical: true)
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(features) { feature in
+                            HStack(alignment: .top, spacing: 14) {
+                                Image(systemName: feature.symbol)
+                                    .font(.title2.weight(.bold))
+                                    .foregroundStyle(feature.color)
+                                    .frame(width: 34, height: 34)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(feature.title)
+                                        .font(.headline.weight(.bold))
+                                    Text(feature.subtitle)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
-                }
-                .padding(.horizontal, 8)
-            }
+                    .padding(20)
+                    .liquidGlassStyle(cornerRadius: 22)
 
-            Button {
-                isPresented = false
-            } label: {
-                Text("Continue")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-        }
-        .padding(28)
-        #if os(macOS)
-        .frame(width: 440, height: 500)
-        #endif
-    }
-
-    private var watchBody: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("What’s New")
-                        .font(.headline)
-                    Text("v" + appVersion)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-
-                ForEach(features) { feature in
-                    VStack(alignment: .leading, spacing: 3) {
-                        Label(feature.title, systemImage: feature.symbol)
-                            .font(.caption.weight(.bold))
-                            .foregroundStyle(feature.color)
-
-                        Text(feature.subtitle)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                    Button {
+                        isPresented = false
+                    } label: {
+                        Text("Continue to NEO-GRID")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: 260)
                     }
-                    .padding(.vertical, 2)
+                    .liquidGlassButtonStyle(isProminent: true)
+                    .controlSize(.large)
                 }
-
-                Button("Continue") {
-                    isPresented = false
-                }
-                .buttonStyle(.borderedProminent)
-                .padding(.top, 4)
+                .padding(24)
+                .frame(maxWidth: 520)
             }
-            .padding(.horizontal, 6)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        isPresented = false
+                    }
+                }
+            }
         }
+        .frame(minWidth: 440, minHeight: 540)
     }
-
-    private var appVersion: String {
-        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0"
-    }
-}
-
-#Preview {
-    WhatsNewView(isPresented: .constant(true))
 }

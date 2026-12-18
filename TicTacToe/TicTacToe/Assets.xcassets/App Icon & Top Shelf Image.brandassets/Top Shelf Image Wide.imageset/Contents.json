@@ -1,12 +1,12 @@
 {
   "images" : [
     {
-      "filename" : "top_shelf_wide_1x.svg",
+      "filename" : "5_TopShelfWide_1x_2320x720.png",
       "idiom" : "tv",
       "scale" : "1x"
     },
     {
-      "filename" : "top_shelf_wide_2x.svg",
+      "filename" : "5_TopShelfWide_2x_4640x1440.png",
       "idiom" : "tv",
       "scale" : "2x"
     }

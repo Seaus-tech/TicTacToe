@@ -1,630 +1,342 @@
 import Foundation
 
-struct AILogic {
-    // Compatibility wrapper for callers that pass board without explicit size/queue
-    static func computeMove(
-        board: [String],
-        level: Int,
-        aiPiece: String,
-        gameMode: GameMode
-    ) -> Int? {
-        let size = BoardSize(rawValue: Int(Double(board.count).squareRoot())) ?? .three
-        let humanPiece = aiPiece == "X" ? "O" : "X"
-        return chooseMove(
-            board: board,
-            size: size,
-            botPiece: aiPiece,
-            humanPiece: humanPiece,
-            level: level,
-            mode: gameMode,
-            quantumQueue: []
-        )
-    }
-
+enum AILogic {
     static func chooseMove(
         board: [String],
         size: BoardSize,
         botPiece: String,
         humanPiece: String,
         level: Int,
-        mode: GameMode,
-        quantumQueue: [Int] = []
+        mode: GameMode
     ) -> Int? {
-        let valid = BoardRules.validMoves(board: board, size: size, mode: mode)
-        guard !valid.isEmpty else { return nil }
-        if valid.count == 1 { return valid[0] }
+        let candidates = legalMoves(board: board, size: size, mode: mode)
+        guard !candidates.isEmpty else { return nil }
+        if candidates.count == 1 { return candidates[0] }
 
-        let isQuantum = mode.rawValue.lowercased().contains("quantum")
-        let isInverse = mode == .inverse
-
-        // 1. Opening Book: strong center / near-center control on Level 3+
-        if board.allSatisfy({ $0.isEmpty }) {
-            return openingMove(size: size, valid: valid, level: level, mode: mode)
-        }
-
-        // 2. Level 1 (Easy): Playful beginner bot for kids
+        // Level 1 (Easy): Mostly random moves, occasionally blocks an obvious 1-move loss
         if level <= 1 {
-            if !isInverse, Int.random(in: 0..<100) < 20,
-               let block = findImmediateLineMove(
-                board: board,
-                size: size,
-                token: humanPiece,
-                candidates: valid,
-                isQuantum: isQuantum,
-                quantumQueue: quantumQueue
-               ) {
+            if Int.random(in: 1...100) <= 25,
+               let block = immediateBlockMove(board: board, candidates: candidates, size: size, mode: mode, botPiece: botPiece, humanPiece: humanPiece) {
                 return block
             }
-            return valid.randomElement()
+            return candidates.randomElement()
         }
 
-        // 3. Inverse (Misere) Mode: Making a line loses!
-        if isInverse {
-            return chooseInverseMove(
-                board: board,
-                size: size,
-                botPiece: botPiece,
-                humanPiece: humanPiece,
-                valid: valid,
-                level: level
-            )
+        // Rank all legal moves from best to worst using depth-bounded Alpha-Beta + tactical heuristics
+        let maxDepth: Int
+        switch level {
+        case 2: maxDepth = 2   // Normal
+        case 3: maxDepth = 4   // Medium
+        case 4: maxDepth = 6   // Hard
+        default: maxDepth = (size.dimension == 3 && mode == .classic) ? 9 : 6 // Super Hard
         }
 
-        // 4. Instant Win Check (Levels 2+)
-        if let winMove = findImmediateLineMove(
+        let ranked = rankMoves(
             board: board,
+            candidates: candidates,
             size: size,
-            token: botPiece,
-            candidates: valid,
-            isQuantum: isQuantum,
-            quantumQueue: quantumQueue
-        ) {
-            return winMove
-        }
-
-        // 5. Instant Block Check (Levels 2+)
-        if let blockMove = findImmediateLineMove(
-            board: board,
-            size: size,
-            token: humanPiece,
-            candidates: valid,
-            isQuantum: isQuantum,
-            quantumQueue: quantumQueue
-        ) {
-            if level >= 3 || Int.random(in: 0..<100) < 75 {
-                return blockMove
-            }
-        }
-
-        // 6. Exact / Deep Alpha-Beta Minimax for 3x3 (Levels 4-5) & 4x4 (Level 5)
-        if (size == .three && level >= 4) || (size == .four && level >= 5 && !BoardRules.isGravityLike(mode)) {
-            let depth = size == .three ? (level >= 5 ? 9 : 5) : 4
-            return bestMinimaxMove(
-                board: board,
-                size: size,
-                botPiece: botPiece,
-                humanPiece: humanPiece,
-                valid: valid,
-                mode: mode,
-                isQuantum: isQuantum,
-                quantumQueue: quantumQueue,
-                maxDepth: depth
-            )
-        }
-
-        // 7. Threat-Space Search & Heuristic Evaluation (All Large Grids 4x4-15x15 & Level 2-3)
-        return bestThreatSpaceMove(
-            board: board,
-            size: size,
+            mode: mode,
             botPiece: botPiece,
             humanPiece: humanPiece,
-            valid: valid,
-            level: level,
-            mode: mode,
-            isQuantum: isQuantum,
-            quantumQueue: quantumQueue
+            maxDepth: maxDepth
         )
+
+        guard let top = ranked.first else { return candidates.randomElement() }
+
+        // Always take an immediate winning move if available
+        if top.isImmediateWin {
+            return top.index
+        }
+
+        // Level 2 (Normal): 45% chance to pick a random candidate instead of top ranked
+        if level == 2 && Int.random(in: 1...100) <= 45 {
+            return candidates.randomElement()
+        }
+
+        // Level 3 (Medium): 25% chance to pick among top 3 moves
+        if level == 3 && ranked.count >= 2 && Int.random(in: 1...100) <= 25 {
+            let pool = Array(ranked.prefix(min(3, ranked.count)))
+            return pool.randomElement()?.index ?? top.index
+        }
+
+        // Level 4 (Hard): 15% chance to pick the 2nd-best move when safe
+        if level == 4 && ranked.count >= 2 && Int.random(in: 1...100) <= 15 {
+            return ranked[1].index
+        }
+
+        // Level 5 (Super Hard): Plays like a fierce human master—punishes mistakes immediately,
+        // yet has a subtle ~12% human-like variance on non-critical moves so clever traps can beat it.
+        if level >= 5 && ranked.count >= 2 && !top.isForcedDefense && Int.random(in: 1...100) <= 12 {
+            return ranked[1].index
+        }
+
+        return top.index
     }
 
-    // MARK: - Board Simulation (Supports Quantum Fading)
+    // MARK: - Move Ranking & Alpha-Beta Search
 
-    private static func simulateMove(
+    private struct ScoredMove {
+        let index: Int
+        let score: Int
+        let isImmediateWin: Bool
+        let isForcedDefense: Bool
+    }
+
+    private static func rankMoves(
         board: [String],
-        quantumQueue: [Int],
-        move: Int,
-        token: String,
+        candidates: [Int],
         size: BoardSize,
-        isQuantum: Bool
-    ) -> (board: [String], queue: [Int]) {
-        var nextBoard = board
-        var nextQueue = quantumQueue
+        mode: GameMode,
+        botPiece: String,
+        humanPiece: String,
+        maxDepth: Int
+    ) -> [ScoredMove] {
+        let n = size.dimension
+        let center = (n / 2) * n + (n / 2)
+        let corners: Set<Int> = [0, n - 1, (n - 1) * n, n * n - 1]
 
-        nextBoard[move] = token
-        if isQuantum {
-            nextQueue.append(move)
-            let maxActive = max(5, size.winLength * 2 - 1)
-            if nextQueue.count > maxActive {
-                let oldest = nextQueue.removeFirst()
-                if oldest != move {
-                    nextBoard[oldest] = ""
+        // Filter candidates to active neighborhood on large boards (8x8, 12x12, 15x15) for fast search
+        let focusedCandidates = filterActiveZone(candidates: candidates, board: board, dimension: n)
+
+        var results: [ScoredMove] = []
+        for idx in focusedCandidates {
+            var nextBoard = board
+            nextBoard[idx] = botPiece
+
+            let directWin = didWin(board: nextBoard, size: size, mode: mode, lastToken: botPiece)
+            if directWin {
+                results.append(ScoredMove(index: idx, score: 100_000, isImmediateWin: true, isForcedDefense: false))
+                continue
+            }
+
+            // Check if this move blocks an immediate human win
+            var humanTest = board
+            humanTest[idx] = humanPiece
+            let blocksHumanWin = didWin(board: humanTest, size: size, mode: mode, lastToken: humanPiece)
+
+            var score = alphaBeta(
+                board: &nextBoard,
+                depth: maxDepth - 1,
+                alpha: -90_000,
+                beta: 90_000,
+                isBotTurn: false,
+                size: size,
+                mode: mode,
+                botPiece: botPiece,
+                humanPiece: humanPiece
+            )
+
+            // Positional tie-breakers (Center > Corners > Edges)
+            if idx == center { score += 14 }
+            else if corners.contains(idx) { score += 8 }
+            if blocksHumanWin { score += 45 }
+
+            results.append(ScoredMove(
+                index: idx,
+                score: score,
+                isImmediateWin: false,
+                isForcedDefense: blocksHumanWin
+            ))
+        }
+
+        return results.sorted { $0.score > $1.score }
+    }
+
+    private static func alphaBeta(
+        board: inout [String],
+        depth: Int,
+        alpha: Int,
+        beta: Int,
+        isBotTurn: Bool,
+        size: BoardSize,
+        mode: GameMode,
+        botPiece: String,
+        humanPiece: String
+    ) -> Int {
+        if didWin(board: board, size: size, mode: mode, lastToken: botPiece) {
+            return 10_000 + depth * 100
+        }
+        if didWin(board: board, size: size, mode: mode, lastToken: humanPiece) {
+            return -10_000 - depth * 100
+        }
+
+        let moves = legalMoves(board: board, size: size, mode: mode)
+        if moves.isEmpty || depth <= 0 {
+            return evaluateHeuristic(board: board, size: size, mode: mode, botPiece: botPiece, humanPiece: humanPiece)
+        }
+
+        let focused = filterActiveZone(candidates: moves, board: board, dimension: size.dimension)
+        var alpha = alpha
+        var beta = beta
+
+        if isBotTurn {
+            var best = -90_000
+            for idx in focused {
+                board[idx] = botPiece
+                let val = alphaBeta(
+                    board: &board,
+                    depth: depth - 1,
+                    alpha: alpha,
+                    beta: beta,
+                    isBotTurn: false,
+                    size: size,
+                    mode: mode,
+                    botPiece: botPiece,
+                    humanPiece: humanPiece
+                )
+                board[idx] = ""
+                best = max(best, val)
+                alpha = max(alpha, val)
+                if beta <= alpha { break }
+            }
+            return best
+        } else {
+            var best = 90_000
+            for idx in focused {
+                board[idx] = humanPiece
+                let val = alphaBeta(
+                    board: &board,
+                    depth: depth - 1,
+                    alpha: alpha,
+                    beta: beta,
+                    isBotTurn: true,
+                    size: size,
+                    mode: mode,
+                    botPiece: botPiece,
+                    humanPiece: humanPiece
+                )
+                board[idx] = ""
+                best = min(best, val)
+                beta = min(beta, val)
+                if beta <= alpha { break }
+            }
+            return best
+        }
+    }
+
+    // MARK: - Board Rules, Threats & Helpers
+
+    private static func legalMoves(board: [String], size: BoardSize, mode: GameMode) -> [Int] {
+        let n = size.dimension
+        if mode == .gravityDrop {
+            var drops: [Int] = []
+            for col in 0..<n {
+                for row in stride(from: n - 1, through: 0, by: -1) {
+                    let idx = row * n + col
+                    if board[idx].isEmpty {
+                        drops.append(idx)
+                        break
+                    }
                 }
             }
+            return drops
         }
-        return (nextBoard, nextQueue)
+        return board.indices.filter { board[$0].isEmpty }
     }
 
-    // MARK: - Opening Book
+    private static func filterActiveZone(candidates: [Int], board: [String], dimension n: Int) -> [Int] {
+        guard n >= 8 else { return candidates }
+        let occupied = board.indices.filter { !board[$0].isEmpty }
+        if occupied.isEmpty {
+            let mid = (n / 2) * n + (n / 2)
+            return candidates.contains(mid) ? [mid] : Array(candidates.prefix(6))
+        }
 
-    private static func openingMove(size: BoardSize, valid: [Int], level: Int, mode: GameMode) -> Int? {
-        let n = size.dimension
-        let centerCol = n / 2
-
-        if BoardRules.isGravityLike(mode) {
-            if level >= 3, valid.contains(where: { $0 % n == centerCol }) {
-                return valid.first { $0 % n == centerCol }
+        let near = candidates.filter { idx in
+            let r = idx / n
+            let c = idx % n
+            return occupied.contains { occ in
+                abs((occ / n) - r) <= 2 && abs((occ % n) - c) <= 2
             }
-            return valid.randomElement()
         }
-
-        let center = (n / 2) * n + (n / 2)
-        if level >= 3 && valid.contains(center) {
-            return center
-        }
-        return valid.randomElement()
+        return near.isEmpty ? Array(candidates.prefix(12)) : Array(near.prefix(18))
     }
 
-    // MARK: - Immediate Line Completion
-
-    private static func findImmediateLineMove(
+    private static func immediateBlockMove(
         board: [String],
-        size: BoardSize,
-        token: String,
         candidates: [Int],
-        isQuantum: Bool,
-        quantumQueue: [Int]
+        size: BoardSize,
+        mode: GameMode,
+        botPiece: String,
+        humanPiece: String
     ) -> Int? {
-        for move in candidates {
-            let sim = simulateMove(
-                board: board,
-                quantumQueue: quantumQueue,
-                move: move,
-                token: token,
-                size: size,
-                isQuantum: isQuantum
-            )
-            if let line = BoardRules.winningLine(board: sim.board, size: size),
-               sim.board[line[0]] == token {
-                return move
+        for idx in candidates {
+            var copy = board
+            copy[idx] = humanPiece
+            if didWin(board: copy, size: size, mode: mode, lastToken: humanPiece) {
+                return idx
             }
         }
         return nil
     }
 
-    // MARK: - Inverse (Misere) Mode Strategy
-
-    private static func chooseInverseMove(
-        board: [String],
-        size: BoardSize,
-        botPiece: String,
-        humanPiece: String,
-        valid: [Int],
-        level: Int
-    ) -> Int? {
-        let safeMoves = valid.filter { move in
-            var copy = board
-            copy[move] = botPiece
-            return BoardRules.winningLine(board: copy, size: size) == nil
+    private static func didWin(board: [String], size: BoardSize, mode: GameMode, lastToken: String) -> Bool {
+        let otherToken = lastToken == "X" ? "O" : "X"
+        if mode == .inverse {
+            return hasLine(board: board, size: size, token: otherToken)
         }
-
-        let pool = safeMoves.isEmpty ? valid : safeMoves
-        if level <= 2 || pool.count == 1 {
-            return pool.randomElement()
-        }
-
-        // Evaluate candidate moves by how tightly they trap the opponent
-        var bestMove = pool[0]
-        var lowestOpponentSafeReplies = Int.max
-
-        let samplePool = pool.count > 28 ? Array(pool.shuffled().prefix(28)) : pool
-        for move in samplePool {
-            var copy = board
-            copy[move] = botPiece
-            let nextValid = BoardRules.validMoves(board: copy, size: size, mode: .inverse)
-            let safeReplies = nextValid.filter { reply in
-                var replyCopy = copy
-                replyCopy[reply] = humanPiece
-                return BoardRules.winningLine(board: replyCopy, size: size) == nil
-            }
-            if safeReplies.count < lowestOpponentSafeReplies {
-                lowestOpponentSafeReplies = safeReplies.count
-                bestMove = move
-            }
-        }
-        return bestMove
+        return hasLine(board: board, size: size, token: lastToken)
     }
 
-    // MARK: - Alpha-Beta Minimax (3x3 & 4x4)
+    private static func hasLine(board: [String], size: BoardSize, token: String) -> Bool {
+        let n = size.dimension
+        let target = size.winLength
+        let dirs = [(0, 1), (1, 0), (1, 1), (1, -1)]
 
-    private static func bestMinimaxMove(
-        board: [String],
-        size: BoardSize,
-        botPiece: String,
-        humanPiece: String,
-        valid: [Int],
-        mode: GameMode,
-        isQuantum: Bool,
-        quantumQueue: [Int],
-        maxDepth: Int
-    ) -> Int? {
-        var bestScore = Int.min
-        var bestMove = valid[0]
-
-        let ordered = orderMovesByCenter(valid, size: size)
-
-        for move in ordered {
-            let sim = simulateMove(
-                board: board,
-                quantumQueue: quantumQueue,
-                move: move,
-                token: botPiece,
-                size: size,
-                isQuantum: isQuantum
-            )
-            let score = minimax(
-                board: sim.board,
-                quantumQueue: sim.queue,
-                size: size,
-                depth: 1,
-                maxDepth: maxDepth,
-                isMaximizing: false,
-                botPiece: botPiece,
-                humanPiece: humanPiece,
-                alpha: Int.min,
-                beta: Int.max,
-                mode: mode,
-                isQuantum: isQuantum
-            )
-            if score > bestScore {
-                bestScore = score
-                bestMove = move
-            }
-        }
-        return bestMove
-    }
-
-    private static func minimax(
-        board: [String],
-        quantumQueue: [Int],
-        size: BoardSize,
-        depth: Int,
-        maxDepth: Int,
-        isMaximizing: Bool,
-        botPiece: String,
-        humanPiece: String,
-        alpha: Int,
-        beta: Int,
-        mode: GameMode,
-        isQuantum: Bool
-    ) -> Int {
-        if let line = BoardRules.winningLine(board: board, size: size) {
-            let winner = board[line[0]]
-            return winner == botPiece ? (10_000 - depth * 10) : (depth * 10 - 10_000)
-        }
-
-        let valid = BoardRules.validMoves(board: board, size: size, mode: mode)
-        if valid.isEmpty || depth >= maxDepth {
-            return staticBoardEvaluation(board: board, size: size, botPiece: botPiece, humanPiece: humanPiece)
-        }
-
-        var alpha = alpha
-        var beta = beta
-        let ordered = orderMovesByCenter(valid, size: size)
-
-        if isMaximizing {
-            var maxEval = Int.min
-            for move in ordered {
-                let sim = simulateMove(
-                board: board,
-                quantumQueue: quantumQueue,
-                move: move,
-                token: botPiece,
-                size: size,
-                isQuantum: isQuantum
-                )
-                let eval = minimax(
-                board: sim.board,
-                quantumQueue: sim.queue,
-                size: size,
-                depth: depth + 1,
-                maxDepth: maxDepth,
-                isMaximizing: false,
-                botPiece: botPiece,
-                humanPiece: humanPiece,
-                alpha: alpha,
-                beta: beta,
-                mode: mode,
-                isQuantum: isQuantum
-                )
-                maxEval = max(maxEval, eval)
-                alpha = max(alpha, eval)
-                if beta <= alpha { break }
-                }
-                return maxEval
-                } else {
-                var minEval = Int.max
-                for move in ordered {
-                let sim = simulateMove(
-                board: board,
-                quantumQueue: quantumQueue,
-                move: move,
-                token: humanPiece,
-                size: size,
-                isQuantum: isQuantum
-                )
-                let eval = minimax(
-                board: sim.board,
-                quantumQueue: sim.queue,
-                size: size,
-                depth: depth + 1,
-                maxDepth: maxDepth,
-                isMaximizing: true,
-                botPiece: botPiece,
-                humanPiece: humanPiece,
-                alpha: alpha,
-                beta: beta,
-                mode: mode,
-                isQuantum: isQuantum
-                )
-                minEval = min(minEval, eval)
-                beta = min(beta, eval)
-                if beta <= alpha { break }
-                }
-                return minEval
-                }
-                }
-                private static func orderMovesByCenter(_ moves: [Int], size: BoardSize) -> [Int] {
-                let n = size.dimension
-                let center = Double(n - 1) / 2.0
-                return moves.sorted { a, b in
-                let distA = abs(Double(a / n) - center) + abs(Double(a % n) - center)
-                let distB = abs(Double(b / n) - center) + abs(Double(b % n) - center)
-                return distA < distB
-                }
-                }
-                private static func staticBoardEvaluation(board: [String], size: BoardSize, botPiece: String, humanPiece: String) -> Int {
-                let n = size.dimension
-                let target = size.winLength
-                let directions = [(0, 1), (1, 0), (1, 1), (1, -1)]
-                var score = 0
-                for row in 0..<n {
-                for col in 0..<n {
-                for (dr, dc) in directions {
-                let endRow = row + dr * (target - 1)
-                let endCol = col + dc * (target - 1)
-                guard endRow >= 0, endRow < n, endCol >= 0, endCol < n else { continue }
-                var botCount = 0
-                var humanCount = 0
-                for step in 0..<target {
-                let cell = board[(row + dr * step) * n + (col + dc * step)]
-                if cell == botPiece { botCount += 1 }
-                else if cell == humanPiece { humanCount += 1 }
-                }
-                if botCount > 0 && humanCount == 0 {
-                score += botCount * botCount * 12
-                } else if humanCount > 0 && botCount == 0 {
-                score -= humanCount * humanCount * 14
-                }
-                }
-                }
-                }
-                return score
-                }
-                // MARK: - Threat-Space Search & Fork Engine (4x4 to 15x15)
-                private static func bestThreatSpaceMove(
-                board: [String],
-                size: BoardSize,
-                botPiece: String,
-                humanPiece: String,
-                valid: [Int],
-                level: Int,
-                mode: GameMode,
-                isQuantum: Bool,
-                quantumQueue: [Int]
-                ) -> Int? {
-                let candidates = prunedCandidates(board: board, size: size, valid: valid, mode: mode)
-                let n = size.dimension
-                let center = Double(n - 1) / 2.0
-                var scored: [(move: Int, score: Double)] = []
-                scored.reserveCapacity(candidates.count)
-                for move in candidates {
-                let attack = evaluateCellThreat(board: board, size: size, index: move, token: botPiece)
-                let defend = evaluateCellThreat(board: board, size: size, index: move, token: humanPiece)
-                let row = Double(move / n)
-                let col = Double(move % n)
-                let dist = abs(row - center) + abs(col - center)
-                let centerBonus = max(0, (Double(n) - dist) * 1.8)
-                let defenseMultiplier: Double = level >= 5 ? 1.22 : (level == 4 ? 1.10 : 1.0)
-                let noise: Double = {
-                switch level {
-                case 2: return Double.random(in: -55...55)
-                case 3: return Double.random(in: -16...16)
-                default: return 0
-                }
-                }()
-                let total = attack + (defend * defenseMultiplier) + centerBonus + noise
-                scored.append((move, total))
-                }
-                scored.sort { $0.score > $1.score }
-                // On Medium (3), Hard (4), and Super Hard (5), run 2-ply tactical verification on top candidates
-                if level >= 3 {
-                let beamWidth = level >= 5 ? 8 : (level == 4 ? 5 : 3)
-                let topCandidates = scored.prefix(beamWidth)
-                var bestVerifiedMove = topCandidates.first?.move ?? valid[0]
-                var bestVerifiedScore = -Double.infinity
-                for entry in topCandidates {
-                let sim = simulateMove(
-                board: board,
-                quantumQueue: quantumQueue,
-                move: entry.move,
-                token: botPiece,
-                size: size,
-                isQuantum: isQuantum
-                )
-                let nextValid = BoardRules.validMoves(board: sim.board, size: size, mode: mode)
-                var verifiedScore = entry.score
-                // Penalize moves that allow the human to win on their very next turn
-                if findImmediateLineMove(
-                board: sim.board,
-                size: size,
-                token: humanPiece,
-                candidates: nextValid,
-                isQuantum: isQuantum,
-                quantumQueue: sim.queue
-                ) != nil {
-                verifiedScore -= 90_000
-                } else if level >= 4 {
-                // Reward moves that create an unstoppable threat on the bot's following turn
-                if findImmediateLineMove(
-                board: sim.board,
-                size: size,
-                token: botPiece,
-                candidates: nextValid,
-                isQuantum: isQuantum,
-                quantumQueue: sim.queue
-                ) != nil {
-                verifiedScore += 22_000
-                }
-                }
-                if verifiedScore > bestVerifiedScore {
-                bestVerifiedScore = verifiedScore
-                bestVerifiedMove = entry.move
-                }
-                }
-                return bestVerifiedMove
-                }
-                return scored.first?.move ?? valid.randomElement()
-                }
-                private static func prunedCandidates(board: [String], size: BoardSize, valid: [Int], mode: GameMode) -> [Int] {
-                if BoardRules.isGravityLike(mode) || size.dimension <= 4 {
-                return valid
-                }
-                let n = size.dimension
-                var occupied: [(Int, Int)] = []
-                for idx in board.indices where !board[idx].isEmpty {
-                occupied.append((idx / n, idx % n))
-                }
-                guard !occupied.isEmpty else { return valid }
-                let nearby = valid.filter { idx in
-                let r = idx / n
-                let c = idx % n
-                return occupied.contains { abs($0.0 - r) <= 2 && abs($0.1 - c) <= 2 }
-                }
-                return nearby.isEmpty ? valid : nearby
-                }
-                private static func evaluateCellThreat(board: [String], size: BoardSize, index: Int, token: String) -> Double {
-                let n = size.dimension
-                let target = size.winLength
-                let row = index / n
-                let col = index % n
-                let directions = [
-                (0, 1),   // Horizontal
-                (1, 0),   // Vertical
-                (1, 1),   // Diagonal down-right
-                (1, -1)   // Diagonal down-left
-                ]
-                var totalScore: Double = 0
-                var strongThreats = 0
-                var openMediumThreats = 0
-                for (dr, dc) in directions {
-                var count = 1
-                var openEnds = 0
-                var spaceAvailable = 1
-                // Forward scan
-                var step = 1
-                while step < target {
-                let r = row + dr * step
-                let c = col + dc * step
-                guard r >= 0, r < n, c >= 0, c < n else { break }
-                let cell = board[r * n + c]
-                if cell == token {
-                count += 1
-                spaceAvailable += 1
-                step += 1
-                } else if cell.isEmpty {
-                openEnds += 1
-                // Count remaining empty space along this ray up to target
-                var look = step
-                while look < target {
-                let lr = row + dr * look
-                let lc = col + dc * look
-                guard lr >= 0, lr < n, lc >= 0, lc < n else { break }
-                let lCell = board[lr * n + lc]
-                if lCell.isEmpty || lCell == token {
-                spaceAvailable += 1
-                look += 1
-                } else {
-                break
-                }
-                }
-                break
-                } else {
-                break
-                }
-                }
-                // Backward scan
-                step = 1
-                while step < target {
-                let r = row - dr * step
-                let c = col - dc * step
-                guard r >= 0, r < n, c >= 0, c < n else { break }
-                let cell = board[r * n + c]
-                if cell == token {
-                count += 1
-                spaceAvailable += 1
-                step += 1
-                } else if cell.isEmpty {
-                openEnds += 1
-                var look = step
-                while look < target {
-                let lr = row - dr * look
-                let lc = col - dc * look
-                guard lr >= 0, lr < n, lc >= 0, lc < n else { break }
-                let lCell = board[lr * n + lc]
-                if lCell.isEmpty || lCell == token {
-                spaceAvailable += 1
-                look += 1
-                } else {
-                break
-                }
-                }
-                break
-                } else {
-                break
-                }
-                }
-                // Ignore dead lines that don't have enough room to reach winLength
-                guard spaceAvailable >= target else { continue }
-                if count >= target {
-                totalScore += 150_000
-                } else if openEnds > 0 {
-                let ratio = Double(count) / Double(target)
-                let openMultiplier = openEnds == 2 ? 2.8 : 1.0
-                totalScore += pow(ratio, 3.3) * 5_000 * openMultiplier
-                if count >= target - 1 {
-                strongThreats += 1
-                } else if count >= target - 2 && openEnds == 2 {
-                openMediumThreats += 1
-                }
-                }
-                }
-                // Double-threat (fork) bonuses
-                if strongThreats >= 2 {
-                totalScore += 28_000
-                } else if strongThreats >= 1 && openMediumThreats >= 1 {
-                totalScore += 14_000
-                } else if openMediumThreats >= 2 {
-                totalScore += 6_500
-                }
-                return totalScore
-                }
-                }
+        for r in 0..<n {
+            for c in 0..<n where board[r * n + c] == token {
+                for (dr, dc) in dirs {
+                    var count = 0
+                    for step in 0..<target {
+                        let nr = r + dr * step
+                        let nc = c + dc * step
+                        guard nr >= 0, nr < n, nc >= 0, nc < n, board[nr * n + nc] == token else { break }
+                        count += 1
+                        }
+                        if count == target { return true }
+                        }
+                        }
+                        }
+                        return false
+                        }
+                        private static func evaluateHeuristic(
+                        board: [String],
+                        size: BoardSize,
+                        mode: GameMode,
+                        botPiece: String,
+                        humanPiece: String
+                        ) -> Int {
+                        let n = size.dimension
+                        let target = size.winLength
+                        let dirs = [(0, 1), (1, 0), (1, 1), (1, -1)]
+                        let sign = (mode == .inverse) ? -1 : 1
+                        var total = 0
+                        for r in 0..<n {
+                        for c in 0..<n {
+                        for (dr, dc) in dirs {
+                        var botCount = 0
+                        var humanCount = 0
+                        var valid = true
+                        for step in 0..<target {
+                        let nr = r + dr * step
+                        let nc = c + dc * step
+                        guard nr >= 0, nr < n, nc >= 0, nc < n else {
+                        valid = false
+                        break
+                        }
+                        let cell = board[nr * n + nc]
+                        if cell == botPiece { botCount += 1 }
+                        else if cell == humanPiece { humanCount += 1 }
+                        }
+                        guard valid else { continue }
+                        if botCount > 0 && humanCount == 0 {
+                        total += botCount * botCount * 12
+                        } else if humanCount > 0 && botCount == 0 {
+                        total -= humanCount * humanCount * 14
+                        }
+                        }
+                        }
+                        }
+                        return total * sign
+                        }
+                        }
