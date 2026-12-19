@@ -419,6 +419,7 @@ SoundAndHaptics.shared.playWinFanfare()
                 }
             }
         }
+
     }
 private func checkWinningLine(for token: String) -> [Int]? {
 let n = boardSize.dimension
