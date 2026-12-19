@@ -10,51 +10,6 @@
       "Base",
     ],
   },
-  "packages": [
-    {
-      "kind": "remote",
-      "repository": "https://github.com/socketio/socket.io-client-swift",
-      "version": {
-        "branch": "master",
-      },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/daltoniam/Starscream",
-      "version": {
-        "branch": "master",
-      },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/apple/swift-algorithms",
-      "version": {
-        "branch": "main",
-      },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/apple/swift-numerics.git",
-      "version": {
-        "branch": "main",
-      },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/airbnb/lottie-spm",
-      "version": {
-        "branch": "main",
-      },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/groue/GRDB.swift",
-      "version": {
-        "branch": "master",
-      },
-    }, {
-      "kind": "remote",
-      "repository": "https://github.com/gonzalezreal/NetworkImage",
-      "version": {
-        "branch": "main",
-      },
-    },
-  ],
   "files": [
     {
       "kind": "folder",
@@ -88,45 +43,6 @@
         "compile-sources",
         "frameworks",
         "resources",
-      ],
-      "package-product-members": [
-        {
-          "package": "GRDB",
-          "product-name": "GRDB",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "NetworkImage",
-          "product-name": "NetworkImage",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "Starscream",
-          "product-name": "Starscream",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "lottie-spm",
-          "product-name": "Lottie",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "socket",
-          "product-name": "SocketIO",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "swift-algorithms",
-          "product-name": "Algorithms",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "swift-numerics",
-          "product-name": "ComplexModule",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "swift-numerics",
-          "product-name": "Numerics",
-          "build-phase": { "build-phase": "frameworks" },
-        }, {
-          "package": "swift-numerics",
-          "product-name": "RealModule",
-          "build-phase": { "build-phase": "frameworks" },
-        },
       ],
       "build-settings": {
         "ALLOW_TARGET_PLATFORM_SPECIALIZATION": "YES",
@@ -176,7 +92,7 @@
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks",
         "MACOSX_DEPLOYMENT_TARGET": "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)",
         "MARKETING_VERSION": "7.3.2 Beta",
-        "PRODUCT_BUNDLE_IDENTIFIER": "com.SeausTech.TicTacToe",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.SeausTech.TicTacToe1",
         "PRODUCT_NAME": "$(TARGET_NAME)",
         "PROVISIONING_PROFILE_SPECIFIER": "",
         "REGISTER_APP_GROUPS": "YES",
