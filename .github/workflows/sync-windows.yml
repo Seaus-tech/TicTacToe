@@ -27,7 +27,7 @@ jobs:
       - name: Extract Swift changes from commit
         id: diff
         run: |
-          git diff HEAD~1 HEAD -- 'TicTacToe/TicTacToe/**/*.swift' > swift_changes.diff
+          git diff HEAD~1 HEAD -- ':(glob)TicTacToe/TicTacToe/**/*.swift' > swift_changes.diff
           if [ -s swift_changes.diff ]; then
             echo "has_changes=true" >> $GITHUB_OUTPUT
             echo "Captured $(wc -l < swift_changes.diff) lines of Swift diff."
@@ -35,6 +35,7 @@ jobs:
             echo "has_changes=false" >> $GITHUB_OUTPUT
             echo "No Swift source changes detected."
           fi
+
 
       - name: Upload Swift diff artifact
         if: steps.diff.outputs.has_changes == 'true'
