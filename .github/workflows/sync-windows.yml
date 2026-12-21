@@ -5,6 +5,7 @@ on:
     branches: [main, dev]
     paths:
       - 'TicTacToe/TicTacToe/**/*.swift'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -12,36 +13,66 @@ permissions:
   models: read
 
 jobs:
-  sync-windows:
+  detect-swift-changes:
+    name: 1. Capture macOS Swift Diff
     runs-on: ubuntu-latest
+    outputs:
+      has_changes: ${{ steps.diff.outputs.has_changes }}
     steps:
-      - name: Checkout repo
+      - name: Checkout repository history
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
 
-      - name: Get Swift diff from latest push
+      - name: Extract Swift changes from commit
         id: diff
         run: |
-          git diff HEAD~1 HEAD -- TicTacToe/TicTacToe/ > swift_changes.diff
-          cat swift_changes.diff
+          git diff HEAD~1 HEAD -- 'TicTacToe/TicTacToe/**/*.swift' > swift_changes.diff
+          if [ -s swift_changes.diff ]; then
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+            echo "Captured $(wc -l < swift_changes.diff) lines of Swift diff."
+          else
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "No Swift source changes detected."
+          fi
 
-      - name: Translate Swift diff to Windows C# / XAML
-        if: ${{ hashFiles('swift_changes.diff') != '' }}
+      - name: Upload Swift diff artifact
+        if: steps.diff.outputs.has_changes == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: swift-diff
+          path: swift_changes.diff
+          retention-days: 1
+
+  port-to-windows:
+    name: 2. Translate Swift to C# & WinUI 3 XAML
+    needs: detect-swift-changes
+    if: needs.detect-swift-changes.outputs.has_changes == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Swift diff artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: swift-diff
+
+      - name: Generate updated Windows C# & XAML files
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.MODELS_TOKEN || secrets.GITHUB_TOKEN }}
         run: |
-          # Calls GitHub Models API (included with GitHub accounts) to port the diff
           python3 - << 'EOF'
-          import os, json, urllib.request
+          import os, sys, json, urllib.request, urllib.error
 
-          diff = open("swift_changes.diff").read()[:12000]
-          engine = open("TicTacToe/TicTacToe-Windows/GameEngine.cs").read()
-          xaml = open("TicTacToe/TicTacToe-Windows/MainPage.xaml").read()
-          codebehind = open("TicTacToe/TicTacToe-Windows/MainPage.xaml.cs").read()
+          diff = open("swift_changes.diff", encoding="utf-8").read()[:14000]
+          engine = open("TicTacToe/TicTacToe-Windows/GameEngine.cs", encoding="utf-8").read()
+          xaml = open("TicTacToe/TicTacToe-Windows/MainPage.xaml", encoding="utf-8").read()
+          codebehind = open("TicTacToe/TicTacToe-Windows/MainPage.xaml.cs", encoding="utf-8").read()
 
           prompt = f"""Port these macOS Swift changes into the Windows C# WinUI 3 app.
-          Return ONLY valid JSON with keys "GameEngine.cs", "MainPage.xaml", and "MainPage.xaml.cs" containing full updated file contents.
+          Keep namespace TicTacToe_Windows, dark theme (#FF2E54 for X, #007AFF for O), and valid WinUI 3 XAML.
+          Return ONLY valid JSON with exact keys "GameEngine.cs", "MainPage.xaml", and "MainPage.xaml.cs" containing full updated file contents.
 
           SWIFT DIFF:
           {diff}
@@ -57,27 +88,76 @@ jobs:
           """
 
           req = urllib.request.Request(
-              "https://azure.com",
+              "https://github.ai",
               data=json.dumps({
-                  "model": "gpt-4o",
+                  "model": "openai/gpt-4o",
                   "messages": [{"role": "user", "content": prompt}],
                   "response_format": {"type": "json_object"}
-              }).encode(),
+              }).encode("utf-8"),
               headers={
                   "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
                   "Content-Type": "application/json"
               }
           )
-          res = json.loads(urllib.request.urlopen(req).read())
+
+          try:
+              with urllib.request.urlopen(req) as resp:
+                  raw = resp.read().decode("utf-8")
+          except urllib.error.HTTPError as e:
+              print(f"GitHub Models API Error {e.code}: {e.read().decode('utf-8', errors='replace')}", file=sys.stderr)
+              sys.exit(1)
+
+          if not raw.strip():
+              print("Empty response from GitHub Models API.", file=sys.stderr)
+              sys.exit(1)
+
+          res = json.loads(raw)
           files = json.loads(res["choices"][0]["message"]["content"])
-          for name, content in files.items():
-              open(f"TicTacToe/TicTacToe-Windows/{name}", "w").write(content)
+
+          for name in ("GameEngine.cs", "MainPage.xaml", "MainPage.xaml.cs"):
+              if name in files and files[name].strip():
+                  with open(f"TicTacToe/TicTacToe-Windows/{name}", "w", encoding="utf-8", newline="\n") as f:
+                      f.write(files[name])
+                  print(f"Updated {name}")
           EOF
 
-      - name: Create Pull Request with Windows Updates
+      - name: Upload ported Windows files
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-ported-files
+          path: |
+            TicTacToe/TicTacToe-Windows/GameEngine.cs
+            TicTacToe/TicTacToe-Windows/MainPage.xaml
+            TicTacToe/TicTacToe-Windows/MainPage.xaml.cs
+          retention-days: 1
+
+  open-sync-pr:
+    name: 3. Create Windows Sync Pull Request
+    needs: port-to-windows
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Restore ported Windows files
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-ported-files
+          path: TicTacToe/TicTacToe-Windows
+
+      - name: Open Pull Request for Visual Studio
         uses: peter-evans/create-pull-request@v7
         with:
           commit-message: "Sync Windows WinUI 3 port with latest macOS Swift changes"
           branch: auto-sync-windows
+          delete-branch: true
           title: "Auto-Sync: Update Windows WinUI 3 app from macOS push"
-          body: "Automatically ported recent changes from `TicTacToe/TicTacToe/*.swift` into `TicTacToe-Windows`."
+          body: |
+            Automatically ported recent macOS Swift changes from `TicTacToe/TicTacToe/` into `TicTacToe/TicTacToe-Windows/`.
+
+            ### Updated Files
+            - `TicTacToe/TicTacToe-Windows/GameEngine.cs`
+            - `TicTacToe/TicTacToe-Windows/MainPage.xaml`
+            - `TicTacToe/TicTacToe-Windows/MainPage.xaml.cs`
