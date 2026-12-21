@@ -36,7 +36,6 @@ jobs:
             echo "No Swift source changes detected."
           fi
 
-
       - name: Upload Swift diff artifact
         if: steps.diff.outputs.has_changes == 'true'
         uses: actions/upload-artifact@v4
