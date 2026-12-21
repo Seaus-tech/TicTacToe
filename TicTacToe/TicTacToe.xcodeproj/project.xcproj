@@ -23,7 +23,6 @@
           "exclusions": [
             "AuthView.deprecated.swift",
             "Info.plist",
-            "WindowsContentView.deprecated.swift",
           ],
           "platforms": {
             "AppIcon.icon": [ "driverkit", "ios", "macos", "watchos" ],

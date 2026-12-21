@@ -1,5 +1,5 @@
 #if os(Windows)
-
+// DEPRECATED
 import SwiftCrossUI
 import DefaultBackend
 
