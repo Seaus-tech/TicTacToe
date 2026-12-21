@@ -63,3 +63,9 @@
 
 # Windows-only Node.js multiplayer fallback
 node_modules/
+
+# Visual Studio & .NET
+.vs/
+**/bin/
+**/obj/
+*.user

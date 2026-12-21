@@ -1,4 +1,4 @@
-// MARK: - File 1: Modes.swift
+// MARK: - Modes.swift — compiled on all platforms
 #if canImport(SwiftUI)
 import SwiftUI
 #else
@@ -6,40 +6,37 @@ import SwiftCrossUI
 import DefaultBackend
 #endif
 
-/// Defines the available gameplay rule variations for NEO-GRID
+// MARK: - Match mode — which opponent type is active
+enum MatchMode: Hashable {
+    case online
+    case bot
+    case localPassAndPlay
+}
+
+// MARK: - Game mode — rule variations
 enum GameMode: String, CaseIterable, Identifiable {
-    case classic = "Classic"
+    case classic      = "Classic"
     case quantumFading = "Quantum Fading"
-    case inverse = "Inverse (Misere)"
-    case gravityDrop = "Gravity Drop"
-    
-    var id: String { self.rawValue }
-    
-    /// Description of the rule mechanics to show the player
+    case inverse      = "Inverse (Misere)"
+    case gravityDrop  = "Gravity Drop"
+
+    var id: String { rawValue }
+
     var description: String {
         switch self {
-        case .classic:
-            return "Standard TicTacToe rules. Get 3 in a row to win."
-        case .quantumFading:
-            return "Pieces fade away after 3 total turns by that player! Keeps the grid dynamic and active."
-        case .inverse:
-            return "Avoid winning at all costs! The first person to get 3 in a row loses the match instantly."
-        case .gravityDrop:
-            return "Pieces fall down to the lowest empty row in that column, mimicking Connect Four mechanics!"
+        case .classic:       return "Standard rules. Get 3 in a row to win."
+        case .quantumFading: return "Pieces fade after 3 turns each — keeps the grid dynamic."
+        case .inverse:       return "Avoid 3 in a row! First to complete a line loses."
+        case .gravityDrop:   return "Pieces fall to the lowest empty row, like Connect Four."
         }
     }
-    
-    /// Subtitle highlighting the tactical shift
+
     var subtitle: String {
         switch self {
-        case .classic:
-            return "Perfect for testing your core skills."
-        case .quantumFading:
-            return "Endgames never become stale static loops."
-        case .inverse:
-            return "Forces you to think completely backwards."
-        case .gravityDrop:
-            return "Modifies column physics and board control rules."
+        case .classic:       return "Perfect for testing core skills."
+        case .quantumFading: return "Endgames never become static loops."
+        case .inverse:       return "Forces completely backwards thinking."
+        case .gravityDrop:   return "Modifies column physics and board control."
         }
     }
 }

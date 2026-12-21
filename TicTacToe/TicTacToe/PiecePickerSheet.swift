@@ -21,8 +21,8 @@ struct PiecePickerSheet: View {
             .padding(.top, 40)
 
             HStack(spacing: 24) {
-                pieceButton("X", color: .blue)
-                pieceButton("O", color: .orange)
+                pieceButton("X", color: .red)
+                pieceButton("O", color: .blue)
             }
 
             Group {

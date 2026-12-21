@@ -1,163 +1,113 @@
-#if canImport(SwiftUI)
 import SwiftUI
-#else
-import SwiftCrossUI
-import DefaultBackend
-#endif
+
+struct WhatsNewFeature: Identifiable {
+    let id = UUID()
+    let symbol: String
+    let color: Color
+    let title: String
+    let subtitle: String
+}
 
 struct WhatsNewView: View {
     @Binding var isPresented: Bool
-    
+
+    private let features: [WhatsNewFeature] = [
+        WhatsNewFeature(
+            symbol: "person.2.wave.2.fill",
+            color: ApplePieceTheme.oColor,
+            title: "Instant Game Center Invites & Coin Flip",
+            subtitle: "Jump straight into live matches from invites, see your rival’s gamertag, and vote on who goes first with a hardware-random coin flip."
+        ),
+        WhatsNewFeature(
+            symbol: "trophy.fill",
+            color: .yellow,
+            title: "Game Center Achievements",
+            subtitle: "Unlock achievements for your first win, beating Super Hard AI, conquering 15×15 boards, and hitting 5-game win streaks."
+        ),
+        WhatsNewFeature(
+            symbol: "square.grid.3x3.square",
+            color: ApplePieceTheme.xColor,
+            title: "Ultimate 9×9 & Chaos Modifiers",
+            subtitle: "Conquer the 9×9 Meta-Grid, unleash Shield, Swap, and 2×2 Bomb power-ups, scout through Fog of War, or race the Blitz Clock."
+        ),
+        WhatsNewFeature(
+            symbol: "crown.fill",
+            color: .orange,
+            title: "Daily Puzzles, Boss Ladder & Tournaments",
+            subtitle: "Solve daily tactical puzzles, defeat 6 themed Grid Masters, or host a 4-player living-room knockout bracket."
+        ),
+        WhatsNewFeature(
+            symbol: "graduationcap.fill",
+            color: .green,
+            title: "5-Lesson Tutorial & Tie Predictor",
+            subtitle: "Master center control and triangle forks in the interactive tutorial, plus get live move hints and inevitable-tie alerts."
+        ),
+        WhatsNewFeature(
+            symbol: "paintbrush.fill",
+            color: .purple,
+            title: "Piece Skins, Neon Palettes & Sound",
+            subtitle: "Customize X and O with Flame & Ice or Sun & Moon skins, switch neon themes, and feel synthesized audio and haptics."
+        )
+    ]
+
     var body: some View {
-        VStyleContainer {
-            VStack(spacing: 0) {
-                // Persistent Title Header Section
-                VStack(spacing: 8) {
-                    Text("Welcome to")
-                        .font(.system(.title2, design: .rounded))
-                        .fontWeight(.bold)
-                        .foregroundColor(.secondary)
-                    
-                    Text("NEO-GRID")
-                        .font(.system(.largeTitle, design: .rounded))
-                        .fontWeight(.black)
-                        .foregroundColor(.primary)
-                    
-                    Text(ReleaseNotesRegistry.currentVersion)
-                        .font(.caption.monospaced())
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(Color.primary.opacity(0.08), in: Capsule())
-                        .foregroundColor(.secondary)
-                }
-                .padding(.top, 45)
-                .padding(.bottom, 20)
-                
-                // Pure Native Type-Safe List Feed
-                ScrollView(showsIndicators: true) {
-                    VStack(alignment: .leading, spacing: 28) {
-                        ForEach(ReleaseNotesRegistry.latestNotes) { group in
-                            VStack(alignment: .leading, spacing: 14) {
-                                // Section Title Header Label
-                                Text(group.sectionTitle)
-                                    .font(.system(.caption, design: .rounded))
-                                    .fontWeight(.bold)
-                                    .foregroundColor(.secondary)
-                                    .tracking(1.5)
-                                
-                                // Grouped Feature Feeds
-                                VStack(alignment: .leading, spacing: 16) {
-                                    ForEach(group.items) { item in
-                                        HStack(alignment: .top, spacing: 14) {
-                                            Text(item.emoji)
-                                                .font(.title3)
-                                                .frame(width: 28, alignment: .center)
-                                            
-                                            Text(item.text)
-                                                .font(.system(.body, design: .rounded))
-                                                .foregroundColor(.primary)
-                                                .lineSpacing(3)
-                                                .fixedSize(horizontal: false, vertical: true)
-                                        }
-                                    }
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 24) {
+                    VStack(spacing: 8) {
+                        Text("What’s New in NEO-GRID")
+                            .font(.title.weight(.heavy))
+                            .multilineTextAlignment(.center)
+
+                        Text("Version 1.1 brings new arenas, Game Center upgrades, and tactical tools.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(.top, 8)
+
+                    VStack(alignment: .leading, spacing: 18) {
+                        ForEach(features) { feature in
+                            HStack(alignment: .top, spacing: 14) {
+                                Image(systemName: feature.symbol)
+                                    .font(.title2.weight(.bold))
+                                    .foregroundStyle(feature.color)
+                                    .frame(width: 34, height: 34)
+
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(feature.title)
+                                        .font(.headline.weight(.bold))
+                                    Text(feature.subtitle)
+                                        .font(.subheadline)
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }
                     }
-                    .padding(.horizontal, 32)
-                    .padding(.bottom, 20)
-                }
-                
-                // Bottom Fixed CTA Action Area
-                VStack(spacing: 16) {
-                    Button(action: { isPresented = false }) {
-                        Text("Continue")
-                            .fontWeight(.bold)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 14)
+                    .padding(20)
+                    .liquidGlassStyle(cornerRadius: 22)
+
+                    Button {
+                        isPresented = false
+                    } label: {
+                        Text("Continue to NEO-GRID")
+                            .fontWeight(.semibold)
+                            .frame(maxWidth: 260)
                     }
-                    .buttonStyle(BorderedProminentButtonStyle())
-                    .padding(.horizontal, 24)
-                    .padding(.bottom, 24)
-                    .padding(.top, 16)
+                    .liquidGlassButtonStyle(isProminent: true)
+                    .controlSize(.large)
+                }
+                .padding(24)
+                .frame(maxWidth: 520)
+            }
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        isPresented = false
+                    }
                 }
             }
         }
-        .frame(minWidth: 460, minHeight: 680)
+        .frame(minWidth: 440, minHeight: 540)
     }
 }
-
-// Multiplatform background wrapper helper container frame
-struct VStyleContainer<Content: View>: View {
-    let content: Content
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-    var body: some View {
-        #if os(macOS)
-        content.background(VisualEffectView().ignoresSafeArea())
-        #else
-        // Create the light and dark colors cleanly first
-        let lightColor = Color(white: 1.0)
-        let darkColor = Color(white: 0.11)
-
-        // Pass those pre-made Color objects into your custom initializer
-        content.background(Color(light: lightColor, dark: darkColor).ignoresSafeArea())
-        #endif
-    }
-}
-
-#if os(macOS)
-struct VisualEffectView: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.blendingMode = .behindWindow
-        view.state = .active
-        view.material = .hudWindow
-        return view
-    }
-    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
-}
-#endif
-// MARK: - Adaptive color helper extension
-extension Color {
-    /// Creates a color that switches between light and dark mode values.
-    init(light: Color, dark: Color) {
-        self.init(uiOrNSColor: .init(
-            light: light.uiOrNSColor,
-            dark:  dark.uiOrNSColor
-        ))
-    }
-
-    #if os(macOS)
-    private var uiOrNSColor: NSColor {
-        NSColor(self)
-    }
-    private init(uiOrNSColor: NSColor) {
-        self.init(nsColor: uiOrNSColor)
-    }
-    #else
-    private var uiOrNSColor: UIColor {
-        UIColor(self)
-    }
-    private init(uiOrNSColor: UIColor) {
-        self.init(uiColor: uiOrNSColor)
-    }
-    #endif
-}
-
-#if os(macOS)
-private extension NSColor {
-    convenience init(light: NSColor, dark: NSColor) {
-        self.init(name: nil) { appearance in
-            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-        }
-    }
-}
-#else
-private extension UIColor {
-    convenience init(light: UIColor, dark: UIColor) {
-        self.init { traitCollection in
-            traitCollection.userInterfaceStyle == .dark ? dark : light
-        }
-    }
-}
-#endif

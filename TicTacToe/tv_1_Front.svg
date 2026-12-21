@@ -1,0 +1,34 @@
+<svg width="800" height="480" viewBox="0 0 800 480" fill="none" xmlns="http://w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tvPink" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF3B30" />
+      <stop offset="100%" stop-color="#FF2D55" />
+    </linearGradient>
+    <linearGradient id="tvBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#32ADE6" />
+      <stop offset="100%" stop-color="#007AFF" />
+    </linearGradient>
+    <linearGradient id="tvTileGlass" x1="250" y1="270" x2="375" y2="395" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.24" />
+      <stop offset="100%" stop-color="#007AFF" stop-opacity="0.08" />
+    </linearGradient>
+  </defs>
+
+  <!-- Two System Red/Pink X's (Top-Left & Bottom-Right) -->
+  <g stroke="url(#tvPink)" stroke-width="28" stroke-linecap="round">
+    <line x1="272" y1="112" x2="348" y2="188" />
+    <line x1="348" y1="112" x2="272" y2="188" />
+
+    <line x1="452" y1="292" x2="528" y2="368" />
+    <line x1="528" y1="292" x2="452" y2="368" />
+  </g>
+
+  <!-- One System Blue O (Top-Right) -->
+  <circle cx="490" cy="150" r="42" stroke="url(#tvBlue)" stroke-width="28" fill="none" />
+
+  <!-- Tilted Frosted Tile + Ghost O (Bottom-Left) -->
+  <g transform="rotate(-7 310 330)">
+    <rect x="255" y="275" width="110" height="110" rx="26" fill="url(#tvTileGlass)" stroke="#38BDF8" stroke-opacity="0.40" stroke-width="4" />
+    <circle cx="310" cy="330" r="32" stroke="#0A84FF" stroke-opacity="0.50" stroke-width="18" stroke-dasharray="14 12" stroke-linecap="round" fill="none" />
+  </g>
+</svg>

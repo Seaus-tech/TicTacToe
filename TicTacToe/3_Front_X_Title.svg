@@ -1,0 +1,14 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://w3.org">
+  <defs>
+    <linearGradient id="applePinkCross" x1="180" y1="180" x2="640" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FF375F" />
+      <stop offset="55%" stop-color="#FF2D92" />
+      <stop offset="100%" stop-color="#AF52DE" />
+    </linearGradient>
+  </defs>
+
+  <g stroke="url(#applePinkCross)" stroke-width="115" stroke-linecap="round">
+    <line x1="255" y1="255" x2="565" y2="565" />
+    <line x1="565" y1="255" x2="255" y2="565" />
+  </g>
+</svg>

@@ -1,0 +1,24 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://w3.org">
+  <defs>
+    <linearGradient id="heroPink" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FF375F" />
+      <stop offset="100%" stop-color="#AF52DE" />
+    </linearGradient>
+    <linearGradient id="heroBlue" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00C7BE" />
+      <stop offset="100%" stop-color="#007AFF" />
+    </linearGradient>
+  </defs>
+
+  <!-- Two Diagonal X's (Top-Left & Bottom-Right) -->
+  <g stroke="url(#heroPink)" stroke-width="58" stroke-linecap="round">
+    <line x1="235" y1="235" x2="395" y2="395" />
+    <line x1="395" y1="235" x2="235" y2="395" />
+
+    <line x1="629" y1="629" x2="789" y2="789" />
+    <line x1="789" y1="629" x2="629" y2="789" />
+  </g>
+
+  <!-- One Bold O (Top-Right) -->
+  <circle cx="709" cy="315" r="88" stroke="url(#heroBlue)" stroke-width="58" fill="none" />
+</svg>

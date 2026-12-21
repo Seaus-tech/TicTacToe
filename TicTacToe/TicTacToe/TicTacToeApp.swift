@@ -1,34 +1,33 @@
-#if canImport(SwiftUI)
 import SwiftUI
-import Combine
+import AppIntents
 
 @main
 struct TicTacToeApp: App {
     @StateObject private var gameManager = OnlineGameManager()
     @AppStorage("appAppearance") private var appearance = 0
 
+    init() {
+        #if !os(visionOS)
+        if #available(iOS 17.0, macOS 14.0, watchOS 10.0, tvOS 17.0, *) {
+            TicTacToeSiriShortcuts.updateAppShortcutParameters()
+        }
+        #endif
+    }
+
+    private var preferredColorScheme: ColorScheme? {
+        switch appearance {
+        case 1: return .light
+        case 2: return .dark
+        default: return nil
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(gameManager)
-                .preferredColorScheme(appearance == 1 ? .light : appearance == 2 ? .dark : nil)
+                .preferredColorScheme(preferredColorScheme)
         }
-        #if os(macOS)
-        .defaultSize(width: 680, height: 600)
-        .windowResizability(.contentMinSize)
-        #endif
     }
 }
-#else
-import SwiftCrossUI
-import DefaultBackend
 
-@main
-struct TicTacToeApp: App {
-    var body: some Scene {
-        WindowGroup("NEO-GRID") {
-            WindowsContentView()
-        }
-    }
-}
-#endif

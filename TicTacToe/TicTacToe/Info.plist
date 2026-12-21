@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://apple.com">
 <plist version="1.0">
 <dict>
-    <key>GCSupportsControllerUserInteraction</key>
-    <true/>
+    <key>CFBundleIconName</key>
+    <string>VisionAppIcon</string>
     <key>GCSupportedGameControllers</key>
     <array>
         <dict>
@@ -12,16 +12,12 @@
         </dict>
         <dict>
             <key>ProfileName</key>
-            <string>DirectionalGamepad</string>
-        </dict>
-        <dict>
-            <key>ProfileName</key>
-            <string>SpatialGamepad</string>
-        </dict>
-        <dict>
-            <key>ProfileName</key>
             <string>MicroGamepad</string>
         </dict>
     </array>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.board-games</string>
 </dict>
 </plist>

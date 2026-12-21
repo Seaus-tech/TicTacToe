@@ -1,0 +1,83 @@
+name: Sync macOS Swift Changes to Windows WinUI 3
+
+on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'TicTacToe/TicTacToe/**/*.swift'
+
+permissions:
+  contents: write
+  pull-requests: write
+  models: read
+
+jobs:
+  sync-windows:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Get Swift diff from latest push
+        id: diff
+        run: |
+          git diff HEAD~1 HEAD -- TicTacToe/TicTacToe/ > swift_changes.diff
+          cat swift_changes.diff
+
+      - name: Translate Swift diff to Windows C# / XAML
+        if: ${{ hashFiles('swift_changes.diff') != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Calls GitHub Models API (included with GitHub accounts) to port the diff
+          python3 - << 'EOF'
+          import os, json, urllib.request
+
+          diff = open("swift_changes.diff").read()[:12000]
+          engine = open("TicTacToe/TicTacToe-Windows/GameEngine.cs").read()
+          xaml = open("TicTacToe/TicTacToe-Windows/MainPage.xaml").read()
+          codebehind = open("TicTacToe/TicTacToe-Windows/MainPage.xaml.cs").read()
+
+          prompt = f"""Port these macOS Swift changes into the Windows C# WinUI 3 app.
+          Return ONLY valid JSON with keys "GameEngine.cs", "MainPage.xaml", and "MainPage.xaml.cs" containing full updated file contents.
+
+          SWIFT DIFF:
+          {diff}
+
+          CURRENT GameEngine.cs:
+          {engine}
+
+          CURRENT MainPage.xaml:
+          {xaml}
+
+          CURRENT MainPage.xaml.cs:
+          {codebehind}
+          """
+
+          req = urllib.request.Request(
+              "https://azure.com",
+              data=json.dumps({
+                  "model": "gpt-4o",
+                  "messages": [{"role": "user", "content": prompt}],
+                  "response_format": {"type": "json_object"}
+              }).encode(),
+              headers={
+                  "Authorization": f"Bearer {os.environ['GH_TOKEN']}",
+                  "Content-Type": "application/json"
+              }
+          )
+          res = json.loads(urllib.request.urlopen(req).read())
+          files = json.loads(res["choices"][0]["message"]["content"])
+          for name, content in files.items():
+              open(f"TicTacToe/TicTacToe-Windows/{name}", "w").write(content)
+          EOF
+
+      - name: Create Pull Request with Windows Updates
+        uses: peter-evans/create-pull-request@v7
+        with:
+          commit-message: "Sync Windows WinUI 3 port with latest macOS Swift changes"
+          branch: auto-sync-windows
+          title: "Auto-Sync: Update Windows WinUI 3 app from macOS push"
+          body: "Automatically ported recent changes from `TicTacToe/TicTacToe/*.swift` into `TicTacToe-Windows`."
