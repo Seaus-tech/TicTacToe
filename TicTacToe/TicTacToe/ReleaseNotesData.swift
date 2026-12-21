@@ -19,30 +19,46 @@ struct FeatureGroup: Identifiable {
 }
 
 struct ReleaseNotesRegistry {
-    // Update this version and the feature lists below for each release.
-    static let currentVersion = "8.1.0"
+    // Keep this version in lockstep with WhatsNewView.swift and the App Store
+    // Connect "What's New" text for the matching release.
+    static let currentVersion = "1.1"
 
-    // To edit these notes, change the text or add/remove a FeatureItem in a section.
-    // Each item is one bullet in the What's New screen.
+    // Each item is one bullet in the What's New screen. The v1.1 list mirrors
+    // WhatsNewView.swift feature-for-feature.
     static let latestNotes: [FeatureGroup] = [
         FeatureGroup(
-            sectionTitle: "NEW FEATURES",
+            sectionTitle: "MULTIPLAYER & GAME CENTER",
             items: [
-                FeatureItem(emoji: "↩️", tintColor: .orange,
-                            text: "Undo a move. When playing against the bot, undo both your move and the bot's reply."),
-                FeatureItem(emoji: "🎬", tintColor: .purple,
-                            text: "Replay a completed game move by move with previous, next, and slider controls."),
+                FeatureItem(emoji: "👥", tintColor: ApplePieceTheme.oColor,
+                            text: "Instant Game Center invites: jump straight into live matches, see your rival’s gamertag, and sync board setup automatically."),
+                FeatureItem(emoji: "🪙", tintColor: .yellow,
+                            text: "New first-turn vote sheet with a hardware-random 3D coin flip decides fairly who plays X."),
                 FeatureItem(emoji: "🏆", tintColor: .yellow,
-                            text: "Open the Game Center leaderboard from the Score screen. Career wins are saved on your device and submitted when Game Center is available.")
+                            text: "Game Center achievements for your first win, beating Super Hard AI, conquering giant grids, 5-win streaks, and online victories.")
             ]
         ),
         FeatureGroup(
-            sectionTitle: "UI IMPROVEMENTS",
+            sectionTitle: "NEW ARENAS & TACTICAL MODES",
             items: [
-                FeatureItem(emoji: "📐", tintColor: .blue,
-                            text: "The game board keeps its cells square, fixing the compressed board layout across supported screen sizes."),
-                FeatureItem(emoji: "✨", tintColor: .cyan,
-                            text: "Game and replay controls are arranged to fit more comfortably on narrower screens.")
+                FeatureItem(emoji: "9️⃣", tintColor: ApplePieceTheme.xColor,
+                            text: "Ultimate 9×9 Meta-Grid mode: win mini-boards to conquer the full grid."),
+                FeatureItem(emoji: "⚡", tintColor: .orange,
+                            text: "Chaos Power-Ups: charge energy and unleash Shield, Swap, and 2×2 Bomb — including a power-up savvy bot."),
+                FeatureItem(emoji: "🌫️", tintColor: .cyan,
+                            text: "Fog of War hides distant cells until you scout near them, and the 10-second Blitz Clock punishes slow turns."),
+                FeatureItem(emoji: "🧩", tintColor: .purple,
+                            text: "Daily tactical puzzles with a streak counter, a 6-boss Grid Masters campaign ladder, and 4-player knockout tournaments.")
+            ]
+        ),
+        FeatureGroup(
+            sectionTitle: "STUDIO & COACHING",
+            items: [
+                FeatureItem(emoji: "🎓", tintColor: .green,
+                            text: "5-lesson interactive tutorial with guided move hints, plus a tie predictor that flags inevitable draws in bot, local, and online matches."),
+                FeatureItem(emoji: "🎨", tintColor: .purple,
+                            text: "5 piece skins, 4 neon palettes, synthesized sound effects, haptics, and the Laser Victory Beam."),
+                FeatureItem(emoji: "⌚", tintColor: .blue,
+                            text: "Apple Watch, Apple TV, and Vision Pro join the studio with scrolling watch tabs and full feature parity on the big screen and in spatial computing.")
             ]
         )
     ]

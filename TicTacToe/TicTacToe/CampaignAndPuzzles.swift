@@ -21,15 +21,10 @@ struct DailyPuzzle: Identifiable {
     let explanation: String
 }
 
-struct DailyPuzzleView: View {
-    @AppStorage("dailyPuzzleStreak") private var dailyStreak: Int = 0
-    @AppStorage("lastSolvedDayKey") private var lastSolvedDayKey: String = ""
-
-    @State private var board: [String] = Array(repeating: "", count: 9)
-    @State private var isSolved: Bool = false
-    @State private var feedbackMessage: String? = nil
-
-    private let puzzles: [DailyPuzzle] = [
+/// Shared puzzle catalogue + day resolution used by the iOS/iPadOS/macOS/tvOS/visionOS
+/// Daily Puzzle screen and the compact watchOS Daily Puzzle tab.
+enum DailyPuzzleLibrary {
+    static let puzzles: [DailyPuzzle] = [
         DailyPuzzle(
             id: 0,
             title: "The Corner Triangle Fork",
@@ -64,14 +59,31 @@ struct DailyPuzzleView: View {
         )
     ]
 
-    private var todayKey: String {
+    static var todayKey: String {
         let comps = Calendar.current.dateComponents([.year, .month, .day], from: Date())
         return String(comps.year ?? 2026) + "-" + String(comps.month ?? 12) + "-" + String(comps.day ?? 17)
     }
 
-    private var todaysPuzzle: DailyPuzzle {
+    static var todaysPuzzle: DailyPuzzle {
         let dayOfYear = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
         return puzzles[dayOfYear % puzzles.count]
+    }
+}
+
+struct DailyPuzzleView: View {
+    @AppStorage("dailyPuzzleStreak") private var dailyStreak: Int = 0
+    @AppStorage("lastSolvedDayKey") private var lastSolvedDayKey: String = ""
+
+    @State private var board: [String] = Array(repeating: "", count: 9)
+    @State private var isSolved: Bool = false
+    @State private var feedbackMessage: String? = nil
+
+    private var todayKey: String {
+        DailyPuzzleLibrary.todayKey
+    }
+
+    private var todaysPuzzle: DailyPuzzle {
+        DailyPuzzleLibrary.todaysPuzzle
     }
 
     var body: some View {
@@ -292,7 +304,7 @@ struct BossCampaignView: View {
                     .foregroundStyle(.secondary)
                     ForEach(0..<4) { idx in
                     TextField("Contender " + String(idx + 1), text: $playerNames[idx])
-                    #if !os(watchOS)
+                    #if os(iOS) || os(macOS) || os(visionOS)
                         .textFieldStyle(.roundedBorder)
                         #endif
                     }

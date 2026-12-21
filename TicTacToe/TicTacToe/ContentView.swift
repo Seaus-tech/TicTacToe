@@ -2,11 +2,12 @@ import SwiftUI
 import GameKit
 
 // ============================================================================
-// MARK: - 1. iOS, iPadOS & macOS (Unified NEO-GRID Studio)
+// MARK: - 1. Shared NEO-GRID Studio sections (iOS, iPadOS, macOS, tvOS, visionOS)
+//         watchOS keeps its own compact TabView implementation further below.
 // ============================================================================
-#if os(iOS) || os(macOS)
+#if !os(watchOS)
 
-private enum AppSection: Hashable {
+enum AppSection: Hashable {
     case play
     case ultimate
     case dailyPuzzle
@@ -15,6 +16,11 @@ private enum AppSection: Hashable {
     case options
     case score
 }
+
+// ----------------------------------------------------------------------------
+// iOS, iPadOS & macOS root (NavigationSplitView based)
+// ----------------------------------------------------------------------------
+#if os(iOS) || os(macOS)
 
 struct ContentView: View {
     @EnvironmentObject private var gameManager: OnlineGameManager
@@ -380,6 +386,7 @@ game.matchMode = .bot
 game.startNewGame()
 }
 }
+#endif // os(iOS) || os(macOS)
 private struct NeoGridAmbientBackground: View {
 let activeToken: String
 let palette: NeonPalette
@@ -411,6 +418,7 @@ endRadius: 460
 .animation(.easeInOut(duration: 0.45), value: activeToken)
 }
 }
+#if os(iOS) || os(macOS)
 private struct GameSidebar: View {
 @Binding var selection: AppSection?
 let scoreX: Int
@@ -469,6 +477,7 @@ Label("Draws", systemImage: "equal")
 .listStyle(.sidebar)
 }
 }
+#endif // os(iOS) || os(macOS) — sidebar is NavigationSplitView-only
 private struct GameView: View {
 @ObservedObject var game: GameViewModel
 @ObservedObject var blitzClock: BlitzClockManager
@@ -507,6 +516,16 @@ self.palette = palette
 self.onNewGame = onNewGame
 self.onOnlinePlay = onOnlinePlay
 }
+static func maxBoardSide(forDimension dimension: Int) -> CGFloat {
+#if os(tvOS)
+// Apple TV has a 1920pt canvas — give the arena the room it deserves.
+return dimension >= 8 ? 1000 : 780
+#elseif os(visionOS)
+return dimension >= 8 ? 620 : 480
+#else
+return dimension >= 8 ? 500 : 390
+#endif
+}
 private var displayedBoard: [String] {
 guard let replayStep,
 game.replayBoards.indices.contains(replayStep) else {
@@ -518,7 +537,7 @@ var body: some View {
 let isReviewing = replayStep != nil
 let moveCount = max(game.replayBoards.count - 1, 0)
 let isBotThinking = !isReviewing && !game.isGameOver && activeMode == .bot && game.currentToken == game.botPiece
-let maxBoardSide: CGFloat = game.boardSize.dimension >= 8 ? 500 : 390
+let maxBoardSide = Self.maxBoardSide(forDimension: game.boardSize.dimension)
 let opponentPiece = game.humanPiece == "X" ? "O" : "X"
 let tutorialMove = isReviewing ? nil : game.prediction.bestMove
 let visibleSet: Set<Int>? = (game.isFogOfWar && !game.isGameOver && !isReviewing)
@@ -795,6 +814,8 @@ Label("Next", systemImage: "chevron.right")
 }
 .disabled(step == moveCount)
 }
+#if !os(tvOS)
+// Slider has no tvOS counterpart — the Previous/Next buttons cover replay there.
 Slider(
 value: Binding(
 get: { Double(replayStep ?? 0) },
@@ -804,6 +825,7 @@ in: 0...Double(max(moveCount, 1)),
 step: 1
 )
 .disabled(moveCount == 0)
+#endif
 Button("Done Reviewing") {
 replayStep = nil
 }
@@ -947,7 +969,7 @@ Text(subtitle)
 }
 }
 // ============================================================================
-// MARK: - 2. Redesigned NEO-GRID Game Options & Score Views
+// MARK: - 2. Shared NEO-GRID Game Options & Score Views (non-watchOS platforms)
 // ============================================================================
 private struct GameOptionsView: View {
 @ObservedObject var game: GameViewModel
@@ -1249,6 +1271,328 @@ Text(title)
 .liquidGlassStyle(cornerRadius: 22)
 }
 }
+
+// ============================================================================
+// MARK: - 2b. Full-feature TabView studio root for tvOS & visionOS
+//         Exposes Classic & Mega Play (Chaos Power-Ups, Fog of War, Blitz
+//         Clock, Tie Predictor, LaserVictoryBeam, Skins & Palettes), Ultimate
+//         9×9, Daily Puzzle, Boss Campaign, Tournament, Options and Score.
+// ============================================================================
+#if os(tvOS) || os(visionOS)
+struct StudioTabRootView: View {
+    @EnvironmentObject private var gameManager: OnlineGameManager
+    @StateObject private var game = GameViewModel()
+    @StateObject private var difficultyManager = BotDifficultyManager()
+
+    @State private var activeMode: MatchMode = .bot
+    @State private var selectedGameMode: GameMode = .classic
+    @State private var selectedBoardSize: BoardSize = .three
+    @State private var selectedSection: AppSection = .play
+    @State private var showWhatsNew = false
+    @State private var showHowToPlay = false
+    @State private var showTutorial = false
+    @State private var showPiecePicker = false
+    @State private var useLiquidGlass = true
+
+    @AppStorage("lastTrackedVersion") private var lastTrackedVersion = ""
+    @AppStorage("hasSeenHowToPlay") private var hasSeenHowToPlay = false
+    @AppStorage("selectedPieceSkin") private var selectedPieceSkinRaw = PieceSkin.classic.rawValue
+    @AppStorage("selectedNeonPalette") private var selectedNeonPaletteRaw = NeonPalette.crimsonCobalt.rawValue
+
+    private var activeSkin: PieceSkin {
+        PieceSkin(rawValue: selectedPieceSkinRaw) ?? .classic
+    }
+
+    private var activePalette: NeonPalette {
+        NeonPalette(rawValue: selectedNeonPaletteRaw) ?? .crimsonCobalt
+    }
+
+    var body: some View {
+        ZStack {
+            NeoGridAmbientBackground(activeToken: game.currentToken, palette: activePalette)
+                .ignoresSafeArea()
+
+            TabView(selection: $selectedSection) {
+                playTab
+                    .tag(AppSection.play)
+                UltimateTicTacToeView()
+                    .tabItem { Label("Ultimate", systemImage: "square.grid.3x3.square") }
+                    .tag(AppSection.ultimate)
+                DailyPuzzleView()
+                    .tabItem { Label("Puzzle", systemImage: "calendar.badge.clock") }
+                    .tag(AppSection.dailyPuzzle)
+                BossCampaignView { boss in
+                    launchBossBattle(boss)
+                }
+                .tabItem { Label("Campaign", systemImage: "crown.fill") }
+                .tag(AppSection.campaign)
+                TournamentBracketView()
+                    .tabItem { Label("Tournament", systemImage: "person.3.sequence.fill") }
+                    .tag(AppSection.tournament)
+                optionsTab
+                    .tabItem { Label("Options", systemImage: "slider.horizontal.3") }
+                    .tag(AppSection.options)
+                ScoreView(
+                    scoreX: game.scoreX,
+                    scoreO: game.scoreO,
+                    draws: game.drawCount,
+                    winStreak: game.winStreak,
+                    palette: activePalette,
+                    isGameCenterAvailable: gameManager.isPlayerAuthenticated,
+                    onShowLeaderboard: gameManager.presentLeaderboard,
+                    onReset: game.resetScores
+                )
+                .tabItem { Label("Score", systemImage: "trophy.fill") }
+                .tag(AppSection.score)
+            }
+        }
+        .sheet(isPresented: $showWhatsNew) {
+            WhatsNewView(isPresented: $showWhatsNew)
+        }
+        .sheet(isPresented: $showHowToPlay, onDismiss: { hasSeenHowToPlay = true }) {
+            HowToPlayView(isPresented: $showHowToPlay)
+        }
+        .sheet(isPresented: $showTutorial) {
+            TutorialView(
+                isPresented: $showTutorial,
+                difficulty: Binding(
+                    get: { difficultyManager.selectedLevel },
+                    set: { level in
+                        difficultyManager.saveDifficultyToCloud(level: level)
+                        game.botLevel = level
+                    }
+                ),
+                onStartGuidedBotGame: { chosenLevel in
+                    startGuidedBotTutorial(level: chosenLevel)
+                }
+            )
+        }
+        .sheet(isPresented: $showPiecePicker) {
+            PiecePickerSheet(humanPiece: $game.humanPiece) {
+                showPiecePicker = false
+                startFreshGame()
+            }
+        }
+        .sheet(isPresented: $gameManager.showFirstTurnVote) {
+            FirstTurnVoteSheet(
+                opponentName: gameManager.opponentName,
+                localVote: gameManager.localVote,
+                remoteVote: gameManager.remoteVote,
+                resolvedDecision: gameManager.resolvedFirstTurn,
+                onVote: { vote in
+                    gameManager.submitFirstTurnVote(vote)
+                }
+            )
+        }
+        .alert("Opponent Disconnected", isPresented: $game.opponentDisconnected) {
+            Button("OK", action: endOnlineMatch)
+        } message: {
+            Text("Your opponent left the game.")
+        }
+        .onAppear(perform: setupGame)
+        .onChange(of: selectedGameMode) { _, newMode in
+            game.activeGameMode = newMode
+            startFreshGame()
+            if activeMode == .online {
+                gameManager.sendBoardConfig(boardSizeRaw: selectedBoardSize.dimension, gameModeRaw: newMode.rawValue)
+            }
+        }
+        .onChange(of: selectedBoardSize) { _, newSize in
+            game.boardSize = newSize
+            startFreshGame()
+            if activeMode == .online {
+                gameManager.sendBoardConfig(boardSizeRaw: newSize.dimension, gameModeRaw: selectedGameMode.rawValue)
+            }
+        }
+        .onChange(of: activeMode) { _, newMode in
+            guard gameManager.currentMatch == nil else { return }
+            game.matchMode = newMode
+            game.activeBossID = nil
+
+            if newMode == .bot {
+                showPiecePicker = true
+            } else {
+                game.isTutorialMode = false
+                game.humanPiece = "X"
+                startFreshGame()
+            }
+        }
+        .onChange(of: gameManager.currentMatch == nil) { _, isNil in
+            if !isNil {
+                selectedSection = .play
+                activeMode = .online
+                game.matchMode = .online
+                game.isTutorialMode = false
+                game.activeBossID = nil
+                if let isFirst = gameManager.pendingIsFirst {
+                    activateOnlineSession(isFirst: isFirst)
+                }
+            }
+        }
+    }
+
+    private var playTab: some View {
+        GameView(
+            game: game,
+            activeMode: $activeMode,
+            selectedBoardSize: $selectedBoardSize,
+            selectedGameMode: $selectedGameMode,
+            opponentName: gameManager.opponentName,
+            useLiquidGlass: useLiquidGlass,
+            skin: activeSkin,
+            palette: activePalette,
+            onNewGame: newGameRequested,
+            onOnlinePlay: gameManager.presentMatchmakerInterface
+        )
+    }
+
+    private var optionsTab: some View {
+        GameOptionsView(
+            game: game,
+            activeMode: $activeMode,
+            selectedGameMode: $selectedGameMode,
+            selectedBoardSize: $selectedBoardSize,
+            difficulty: Binding(
+                get: { difficultyManager.selectedLevel },
+                set: setDifficulty
+            ),
+            useLiquidGlass: $useLiquidGlass,
+            selectedSkinRaw: $selectedPieceSkinRaw,
+            selectedPaletteRaw: $selectedNeonPaletteRaw,
+            onlineAvailable: gameManager.isPlayerAuthenticated,
+            onOnlinePlay: gameManager.presentMatchmakerInterface,
+            onOpenTutorial: { showTutorial = true }
+        )
+    }
+
+    private func setDifficulty(_ level: Int) {
+        difficultyManager.saveDifficultyToCloud(level: level)
+        game.botLevel = level
+        if activeMode == .bot {
+            startFreshGame()
+        }
+    }
+
+    private func launchBossBattle(_ boss: GridBoss) {
+        selectedSection = .play
+        activeMode = .bot
+        selectedBoardSize = boss.boardSize
+        selectedGameMode = boss.gameMode
+        game.matchMode = .bot
+        game.boardSize = boss.boardSize
+        game.activeGameMode = boss.gameMode
+        game.botLevel = boss.botLevel
+        game.activeBossID = boss.id
+        game.humanPiece = "X"
+        game.startNewGame(keepPiece: true)
+    }
+
+    private func startGuidedBotTutorial(level: Int) {
+        difficultyManager.saveDifficultyToCloud(level: level)
+        selectedSection = .play
+        activeMode = .bot
+        game.matchMode = .bot
+        game.botLevel = level
+        game.isTutorialMode = true
+        game.humanPiece = "X"
+        game.startNewGame(keepPiece: true)
+    }
+
+    private func newGameRequested() {
+        if activeMode == .online {
+            game.startNewGame(keepPiece: true)
+            gameManager.requestNewVoteSession()
+        } else if activeMode == .bot {
+            showPiecePicker = true
+        } else {
+            startFreshGame()
+        }
+    }
+
+    private func setupGame() {
+        game.onlineManager = gameManager
+        game.matchMode = activeMode
+        game.activeGameMode = selectedGameMode
+        game.boardSize = selectedBoardSize
+        game.botLevel = difficultyManager.selectedLevel
+        difficultyManager.fetchDifficulty()
+        setupOnlineMoveListener()
+        game.updatePrediction()
+        if gameManager.currentMatch != nil {
+            selectedSection = .play
+            activeMode = .online
+            game.matchMode = .online
+            game.isTutorialMode = false
+            if let isFirst = gameManager.pendingIsFirst {
+                activateOnlineSession(isFirst: isFirst)
+            }
+        }
+        if !hasSeenHowToPlay {
+            showHowToPlay = true
+            if lastTrackedVersion.isEmpty,
+               let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+                lastTrackedVersion = version
+            }
+        } else if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+                  lastTrackedVersion != version {
+            showWhatsNew = true
+            lastTrackedVersion = version
+        }
+    }
+
+    private func activateOnlineSession(isFirst: Bool) {
+        selectedSection = .play
+        activeMode = .online
+        game.matchMode = .online
+        game.isTutorialMode = false
+        game.humanPiece = isFirst ? "X" : "O"
+        game.currentToken = "X"
+        game.startNewGame(keepPiece: true)
+    }
+
+    private func setupOnlineMoveListener() {
+        gameManager.onMoveReceived = { index in
+            game.receiveOnlineMove(index: index)
+        }
+        gameManager.onOpponentDisconnected = {
+            game.opponentDisconnected = true
+        }
+        gameManager.onMatchStarted = { isFirst in
+            activateOnlineSession(isFirst: isFirst)
+        }
+        gameManager.onResetReceived = {
+            game.startNewGame(keepPiece: true)
+        }
+        gameManager.onBoardConfigReceived = { sizeRaw, modeRaw in
+            if let size = BoardSize.allCases.first(where: { $0.dimension == sizeRaw }) {
+                selectedBoardSize = size
+                game.boardSize = size
+            }
+            if let mode = GameMode(rawValue: modeRaw) {
+                selectedGameMode = mode
+                game.activeGameMode = mode
+            }
+            game.startNewGame(keepPiece: true)
+        }
+    }
+
+    private func startFreshGame() {
+        game.matchMode = activeMode
+        game.boardSize = selectedBoardSize
+        game.botLevel = difficultyManager.selectedLevel
+        game.startNewGame(keepPiece: true)
+    }
+
+    private func endOnlineMatch() {
+        gameManager.currentMatch?.disconnect()
+        gameManager.currentMatch = nil
+        gameManager.pendingIsFirst = nil
+        activeMode = .bot
+        game.matchMode = .bot
+        game.startNewGame()
+    }
+}
+#endif // os(tvOS) || os(visionOS)
 #endif
 // ============================================================================
 // MARK: - 3. Shared BoardView & BoardCell (With Laser Victory Beam + Skins)
@@ -1301,7 +1645,7 @@ LazyVGrid(
 columns: Array(repeating: GridItem(.flexible(), spacing: gridSpacing), count: n),
 spacing: gridSpacing
 ) {
-ForEach(0..<count) { index in
+ForEach(0..<count, id: \.self) { index in
 let isFogged = (visibleCells != nil && !(visibleCells?.contains(index) ?? true))
 let rawPiece = board.indices.contains(index) ? board[index] : ""
 let piece = isFogged ? "" : rawPiece
@@ -1392,9 +1736,11 @@ cellContent
 }
 .buttonStyle(.plain)
 .disabled(isDisabled)
+#if !os(tvOS)
 .onHover { hovering in
 isHovering = hovering
 }
+#endif
 .accessibilityLabel(cellDescription)
 .accessibilityHint(piece.isEmpty && !isDisabled ? "Double tap to place a piece." : "")
 }
@@ -1496,200 +1842,528 @@ return "Row " + String(row) + ", column " + String(column) + ", " + status
 }
 #endif
 // ============================================================================
-// MARK: - 4. Apple Watch (watchOS)
+// MARK: - 4. Apple Watch (watchOS) — TabView Studio with scrolling tabs
+//         Scope: 3×3 and 4×4 grids ONLY (BoardSize.watchSizes).
 // ============================================================================
 #if os(watchOS)
+
+private enum WatchStudioTab: Hashable {
+    case play
+    case dailyPuzzle
+    case options
+}
+
 struct ContentView: View {
-@StateObject private var game = GameViewModel()
-@StateObject private var difficultyManager = BotDifficultyManager()
-var body: some View {
-NavigationStack {
-VStack(spacing: 6) {
-HStack {
-Text("X: " + String(game.scoreX))
-.foregroundStyle(ApplePieceTheme.xColor)
-Spacer()
-Text(game.resultMessage ?? game.turnOwnerLabel)
-.lineLimit(1)
-.minimumScaleFactor(0.75)
-Spacer()
-Text("O: " + String(game.scoreO))
-.foregroundStyle(ApplePieceTheme.oColor)
+    @StateObject private var game: GameViewModel
+    @StateObject private var difficultyManager = BotDifficultyManager()
+    @State private var selectedTab: WatchStudioTab = .play
+
+    @AppStorage("selectedPieceSkin") private var selectedPieceSkinRaw = PieceSkin.classic.rawValue
+    @AppStorage("selectedNeonPalette") private var selectedNeonPaletteRaw = NeonPalette.crimsonCobalt.rawValue
+
+    @ObservedObject private var soundManager = SoundAndHaptics.shared
+    // Observed directly so Blitz Clock toggle/countdown ticks re-render the UI.
+    @ObservedObject private var blitzClock: BlitzClockManager
+
+    private var activeSkin: PieceSkin {
+        PieceSkin(rawValue: selectedPieceSkinRaw) ?? .classic
+    }
+
+    private var activePalette: NeonPalette {
+        NeonPalette(rawValue: selectedNeonPaletteRaw) ?? .crimsonCobalt
+    }
+
+    init() {
+        let viewModel = GameViewModel()
+        _game = StateObject(wrappedValue: viewModel)
+        _blitzClock = ObservedObject(wrappedValue: viewModel.blitzClock)
+    }
+
+    var body: some View {
+        TabView(selection: $selectedTab) {
+            NavigationStack {
+                ScrollView(showsIndicators: false) {
+                    WatchPlayTab(
+                        game: game,
+                        blitzClock: blitzClock,
+                        skin: activeSkin,
+                        palette: activePalette,
+                        onNewGame: { game.startNewGame(keepPiece: true) }
+                    )
+                }
+                // watchOS renders navigation titles inline by default, which
+                // keeps "NEO-GRID" clear of the status row above the content.
+                .navigationTitle("NEO-GRID")
+            }
+            .tabItem { Label("Play", systemImage: "gamecontroller.fill") }
+            .tag(WatchStudioTab.play)
+
+            NavigationStack {
+                ScrollView(showsIndicators: false) {
+                    WatchDailyPuzzleView()
+                }
+                .navigationTitle("Daily Puzzle")
+            }
+            .tabItem { Label("Puzzle", systemImage: "calendar.badge.clock") }
+            .tag(WatchStudioTab.dailyPuzzle)
+
+            NavigationStack {
+                ScrollView(showsIndicators: false) {
+                    WatchOptionsTab(
+                        game: game,
+                        blitzClock: blitzClock,
+                        soundManager: soundManager,
+                        difficultyManager: difficultyManager,
+                        selectedSkinRaw: $selectedPieceSkinRaw,
+                        selectedPaletteRaw: $selectedNeonPaletteRaw,
+                        onResetScores: game.resetScores,
+                        onDifficultyChange: { level in
+                            difficultyManager.saveDifficultyToCloud(level: level)
+                            game.botLevel = level
+                        }
+                    )
+                }
+                .navigationTitle("Options")
+            }
+            .tabItem { Label("Options", systemImage: "slider.horizontal.3") }
+            .tag(WatchStudioTab.options)
+        }
+        .onAppear(perform: setupWatchGame)
+    }
+
+    private func setupWatchGame() {
+        // Hard scope guard: watch never plays 5×5-15×15 or Ultimate 9×9.
+        if !BoardSize.watchSizes.contains(game.boardSize) {
+            game.boardSize = .three
+        }
+        game.matchMode = .bot
+        game.activeGameMode = .classic
+        game.botLevel = difficultyManager.selectedLevel
+        game.startNewGame()
+    }
 }
-.font(.caption2.weight(.bold))
-let n = game.boardSize.dimension
-let cols = Array(repeating: GridItem(.flexible(), spacing: 4), count: n)
-LazyVGrid(columns: cols, spacing: 4) {
-ForEach(0..<(n * n)) { idx in
-let token = game.board.indices.contains(idx) ? game.board[idx] : ""
-Button {
-game.humanTapped(idx)
-} label: {
-ZStack {
-RoundedRectangle(cornerRadius: 8, style: .continuous)
-.fill(.ultraThinMaterial)
-if !token.isEmpty {
-Image(systemName: token == "X" ? "xmark" : "circle")
-.font(.system(size: n == 3 ? 18 : 13, weight: .heavy))
-.foregroundStyle(ApplePieceTheme.gradient(for: token))
+
+// ----------------------------------------------------------------------------
+// Play tab: grid switcher (3×3 / 4×4), status, skins, chaos power-ups, new game
+// ----------------------------------------------------------------------------
+private struct WatchPlayTab: View {
+    @ObservedObject var game: GameViewModel
+    @ObservedObject var blitzClock: BlitzClockManager
+    let skin: PieceSkin
+    let palette: NeonPalette
+    let onNewGame: () -> Void
+
+    private var visibleCells: Set<Int>? {
+        guard game.isFogOfWar, !game.isGameOver else { return nil }
+        return ChaosArenaState.visibleIndices(
+            board: game.board,
+            dimension: game.boardSize.dimension,
+            viewerToken: game.humanPiece
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            statusHeader
+
+            gridSwitcher
+
+            if game.isChaosMode, !game.isGameOver {
+                chaosPowerUps
+            }
+
+            if let tieHint = game.prediction.tieHintMessage {
+                Text(tieHint)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.orange)
+                    .multilineTextAlignment(.center)
+            }
+
+            watchBoard
+
+            Button {
+                onNewGame()
+            } label: {
+                Label("New Game", systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        .padding(.horizontal, 2)
+        .padding(.vertical, 6)
+    }
+
+    private var statusHeader: some View {
+        VStack(spacing: 4) {
+            HStack {
+                Text("X " + String(game.scoreX))
+                    .foregroundStyle(palette.xColor)
+                Spacer()
+                Text("D " + String(game.drawCount))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text("O " + String(game.scoreO))
+                    .foregroundStyle(palette.oColor)
+            }
+            .font(.caption2.weight(.bold))
+
+            Text(game.resultMessage ?? game.turnOwnerLabel)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+
+            if blitzClock.isEnabled && !game.isGameOver {
+                Label(
+                    "Blitz " + String(blitzClock.remainingSeconds) + "s",
+                    systemImage: blitzClock.remainingSeconds <= 3 ? "exclamationmark.triangle.fill" : "timer"
+                )
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(blitzClock.remainingSeconds <= 3 ? .red : .orange)
+            }
+        }
+    }
+
+    private var gridSwitcher: some View {
+        HStack(spacing: 6) {
+            ForEach(BoardSize.watchSizes) { size in
+                Button {
+                    guard game.boardSize != size else { return }
+                    game.boardSize = size
+                    game.startNewGame(keepPiece: true)
+                } label: {
+                    Text(size.title)
+                        .font(.caption2.weight(.bold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                .fill(game.boardSize == size ? Color.accentColor.opacity(0.35) : Color.primary.opacity(0.08))
+                        )
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private var chaosPowerUps: some View {
+        let energy = game.chaosState.energy(for: game.currentToken)
+        return VStack(spacing: 4) {
+            HStack {
+                Label("Energy " + String(energy) + "/6", systemImage: "bolt.fill")
+                    .font(.caption2.weight(.heavy))
+                    .foregroundStyle(.yellow)
+                Spacer()
+            }
+            HStack(spacing: 4) {
+                ForEach(ChaosPowerUp.allCases) { powerUp in
+                    let isArmed = game.chaosState.armedPowerUp == powerUp
+                    let canAfford = energy >= powerUp.cost
+                    Button {
+                        game.armPowerUp(powerUp)
+                    } label: {
+                        Image(systemName: powerUp.symbol)
+                            .font(.caption2.weight(.bold))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .background(
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(isArmed ? Color.yellow.opacity(0.35) : Color.primary.opacity(0.08))
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canAfford)
+                }
+            }
+            if let armed = game.chaosState.armedPowerUp {
+                Text(armed.rawValue + " armed — tap a tile.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var watchBoard: some View {
+        let n = game.boardSize.dimension
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: n)
+        return LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(0..<(n * n), id: \.self) { idx in
+                watchCell(idx: idx)
+            }
+        }
+    }
+
+    private func watchCell(idx: Int) -> some View {
+        let n = game.boardSize.dimension
+        let token = game.board.indices.contains(idx) ? game.board[idx] : ""
+        let isFogged = visibleCells.map { !$0.contains(idx) } ?? false
+        let isWinning = game.winningLine?.contains(idx) == true
+        let isShielded = game.chaosState.shieldedCells.contains(idx)
+        let isBotThinking = !game.isGameOver && game.currentToken == game.botPiece
+        let borderColor: Color = {
+            if isWinning, !token.isEmpty { return token == "X" ? palette.xColor : palette.oColor }
+            if isShielded { return .cyan.opacity(0.8) }
+            return .primary.opacity(0.15)
+        }()
+        return Button {
+            game.humanTapped(idx)
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(borderColor, lineWidth: isWinning || isShielded ? 2 : 1)
+                    )
+
+                if isFogged {
+                    Image(systemName: "cloud.fog.fill")
+                        .font(.system(size: n == 3 ? 12 : 9))
+                        .foregroundStyle(.secondary.opacity(0.4))
+                } else if !token.isEmpty {
+                    Image(systemName: skin.symbol(for: token))
+                        .font(.system(size: n == 3 ? 17 : 12, weight: .heavy))
+                        .foregroundStyle(token == "X" ? palette.xColor : palette.oColor)
+                } else if isBotThinking {
+                    EmptyView()
+                }
+
+                if isShielded {
+                    Image(systemName: "shield.fill")
+                        .font(.system(size: 8))
+                        .foregroundStyle(.cyan)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .padding(3)
+                }
+            }
+            .aspectRatio(1, contentMode: .fit)
+        }
+        .buttonStyle(.plain)
+        .disabled(game.isGameOver || isBotThinking)
+    }
 }
+
+// ----------------------------------------------------------------------------
+// Options tab: chaos / fog / blitz / audio toggles, skin, palette, difficulty
+// ----------------------------------------------------------------------------
+private struct WatchOptionsTab: View {
+    @ObservedObject var game: GameViewModel
+    @ObservedObject var blitzClock: BlitzClockManager
+    @ObservedObject var soundManager: SoundAndHaptics
+    @ObservedObject var difficultyManager: BotDifficultyManager
+    @Binding var selectedSkinRaw: String
+    @Binding var selectedPaletteRaw: String
+    let onResetScores: () -> Void
+    let onDifficultyChange: (Int) -> Void
+
+    private let difficultyNames = ["Easy", "Normal", "Medium", "Hard", "Super Hard"]
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Toggle(isOn: $game.isChaosMode) {
+                Label("Chaos Power-Ups", systemImage: "bolt.fill")
+                    .font(.caption2.weight(.bold))
+            }
+            .onChange(of: game.isChaosMode) { _, _ in
+                game.startNewGame(keepPiece: true)
+            }
+
+            Toggle(isOn: $game.isFogOfWar) {
+                Label("Fog of War", systemImage: "cloud.fog.fill")
+                    .font(.caption2.weight(.bold))
+            }
+
+            Toggle(isOn: $blitzClock.isEnabled) {
+                Label("Blitz Clock (10s)", systemImage: "timer")
+                    .font(.caption2.weight(.bold))
+            }
+
+            Toggle(isOn: $soundManager.isSoundEnabled) {
+                Label("Sound Effects", systemImage: "speaker.wave.2.fill")
+                    .font(.caption2.weight(.bold))
+            }
+
+            Toggle(isOn: $soundManager.isHapticsEnabled) {
+                Label("Haptics", systemImage: "hand.tap.fill")
+                    .font(.caption2.weight(.bold))
+            }
+
+            Divider()
+
+            Picker("Piece Skin", selection: $selectedSkinRaw) {
+                ForEach(PieceSkin.allCases) { skin in
+                    Text(skin.rawValue).tag(skin.rawValue)
+                }
+            }
+            .font(.caption2.weight(.bold))
+
+            Picker("Neon Palette", selection: $selectedPaletteRaw) {
+                ForEach(NeonPalette.allCases) { palette in
+                    Text(palette.rawValue).tag(palette.rawValue)
+                }
+            }
+            .font(.caption2.weight(.bold))
+
+            Picker("Ruleset", selection: Binding(
+                get: { game.activeGameMode },
+                set: { mode in
+                    game.activeGameMode = mode
+                    game.startNewGame(keepPiece: true)
+                }
+            )) {
+                ForEach(GameMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .font(.caption2.weight(.bold))
+
+            Picker("Bot Level", selection: Binding(
+                get: { difficultyManager.selectedLevel },
+                set: { onDifficultyChange($0) }
+            )) {
+                ForEach(1...5, id: \.self) { level in
+                    Text(difficultyNames[level - 1]).tag(level)
+                }
+            }
+            .font(.caption2.weight(.bold))
+
+            Divider()
+
+            Button(role: .destructive) {
+                onResetScores()
+            } label: {
+                Label("Reset Scores", systemImage: "trash")
+                    .font(.caption2.weight(.bold))
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .padding(.vertical, 6)
+    }
 }
-.aspectRatio(1, contentMode: .fit)
-}
-.buttonStyle(.plain)
-}
-}
-HStack(spacing: 8) {
-Button("New") {
-game.startNewGame(keepPiece: true)
-}
-.buttonStyle(.borderedProminent)
-.controlSize(.mini)
-Picker("Grid", selection: $game.boardSize) {
-    Text("3×3").tag(BoardSize.three)
-    Text("4×4").tag(BoardSize.four)
-    Text("5×5").tag(BoardSize.five)
-}
-.labelsHidden()
-.controlSize(.mini)
-.onChange(of: game.boardSize) { _, _ in
-    game.startNewGame(keepPiece: true)
-}
-}
-}
-.padding(.horizontal, 4)
-.navigationTitle("NEO-GRID")
-}
-.onAppear {
-game.matchMode = .bot
-game.botLevel = difficultyManager.selectedLevel
-game.startNewGame()
-}
-}
+
+// ----------------------------------------------------------------------------
+// Compact watch Daily Puzzle with shared streak storage
+// ----------------------------------------------------------------------------
+private struct WatchDailyPuzzleView: View {
+    @AppStorage("dailyPuzzleStreak") private var dailyStreak: Int = 0
+    @AppStorage("lastSolvedDayKey") private var lastSolvedDayKey: String = ""
+
+    @State private var board: [String] = Array(repeating: "", count: 9)
+    @State private var isSolved: Bool = false
+    @State private var feedbackMessage: String? = nil
+
+    private var todaysPuzzle: DailyPuzzle {
+        DailyPuzzleLibrary.todaysPuzzle
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack {
+                Label(String(dailyStreak) + "d Streak", systemImage: "flame.fill")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.orange)
+                Spacer()
+            }
+
+            VStack(spacing: 3) {
+                Text(todaysPuzzle.title)
+                    .font(.caption2.weight(.bold))
+                Text(todaysPuzzle.objective)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 3)
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(0..<9) { idx in
+                    puzzleCell(idx)
+                }
+            }
+
+            if let feedbackMessage {
+                Text(feedbackMessage)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(isSolved ? .green : .orange)
+                    .multilineTextAlignment(.center)
+            }
+
+            Button {
+                loadPuzzle()
+            } label: {
+                Label("Reset Puzzle", systemImage: "arrow.clockwise")
+                    .font(.caption2.weight(.bold))
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+        }
+        .padding(.vertical, 6)
+        .onAppear(perform: loadPuzzle)
+    }
+
+    private func puzzleCell(_ idx: Int) -> some View {
+        let token = board.indices.contains(idx) ? board[idx] : ""
+        let isWinningMove = isSolved && todaysPuzzle.winningMoves.contains(idx)
+        return Button {
+            guard token.isEmpty, !isSolved else { return }
+            board[idx] = "X"
+            if todaysPuzzle.winningMoves.contains(idx) {
+                isSolved = true
+                feedbackMessage = "Solved! " + todaysPuzzle.explanation
+                SoundAndHaptics.shared.playWinFanfare()
+                if lastSolvedDayKey != DailyPuzzleLibrary.todayKey {
+                    lastSolvedDayKey = DailyPuzzleLibrary.todayKey
+                    dailyStreak += 1
+                }
+            } else {
+                feedbackMessage = "Not quite — tap Reset to retry."
+                SoundAndHaptics.shared.playDrawTone()
+            }
+        } label: {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(isWinningMove ? Color.green : Color.primary.opacity(0.15), lineWidth: isWinningMove ? 2 : 1)
+                    )
+                if !token.isEmpty {
+                    Image(systemName: token == "X" ? "xmark" : "circle")
+                        .font(.system(size: 16, weight: .heavy))
+                        .foregroundStyle(ApplePieceTheme.gradient(for: token))
+                }
+            }
+            .aspectRatio(1, contentMode: .fit)
+        }
+        .buttonStyle(.plain)
+        .disabled(!token.isEmpty || isSolved)
+    }
+
+    private func loadPuzzle() {
+        board = todaysPuzzle.board
+        isSolved = false
+        feedbackMessage = nil
+    }
 }
 #endif
 // ============================================================================
-// MARK: - 5. Apple TV (tvOS)
+// MARK: - 5. Apple TV (tvOS) — full Wave 1-3 parity studio
 // ============================================================================
 #if os(tvOS)
 struct ContentView: View {
-@EnvironmentObject private var gameManager: OnlineGameManager
-@StateObject private var game = GameViewModel()
-@StateObject private var difficultyManager = BotDifficultyManager()
-var body: some View {
-HStack(spacing: 48) {
-VStack(alignment: .leading, spacing: 24) {
-Text("TicTacToe: NEO-GRID")
-.font(.largeTitle.weight(.heavy))
-Text(game.resultMessage ?? game.turnOwnerLabel)
-.font(.title2.weight(.bold))
-.foregroundStyle(ApplePieceTheme.color(for: game.currentToken))
-HStack(spacing: 24) {
-VStack {
-Text("X").foregroundStyle(ApplePieceTheme.xColor).font(.headline)
-Text(game.scoreX, format: .number).font(.title.weight(.bold))
-}
-VStack {
-Text("DRAWS").foregroundStyle(.secondary).font(.headline)
-Text(game.drawCount, format: .number).font(.title.weight(.bold))
-}
-VStack {
-Text("O").foregroundStyle(ApplePieceTheme.oColor).font(.headline)
-Text(game.scoreO, format: .number).font(.title.weight(.bold))
-}
-}
-VStack(alignment: .leading, spacing: 14) {
-Button("New Game") { game.startNewGame(keepPiece: true) }
-Button("Play Online") { gameManager.presentMatchmakerInterface() }
-Button("Cycle Grid Size ((game.boardSize.dimension)×(game.boardSize.dimension))") {
-let all = BoardSize.allCases
-if let i = all.firstIndex(of: game.boardSize) {
-game.boardSize = all[(i + 1) % all.count]
-game.startNewGame(keepPiece: true)
-}
-}
-}
-}
-BoardView(
-board: game.board,
-boardSize: game.boardSize,
-currentToken: game.currentToken,
-botCandidateIndex: nil,
-recommendedIndex: nil,
-winningLine: game.winningLine,
-isGravityDrop: game.activeGameMode == .gravityDrop,
-lastPlacedIndex: game.lastPlacedIndex,
-lastDropRows: game.lastDropRows,
-moveAnimationID: game.moveAnimationID,
-isGameOver: game.isGameOver,
-isBotTurn: game.matchMode == .bot && game.currentToken == game.botPiece,
-isOnlineOpponentTurn: false,
-useLiquidGlass: true,
-selectCell: game.humanTapped
-)
-.frame(width: 640, height: 640)
-}
-.padding(48)
-.onAppear {
-game.onlineManager = gameManager
-game.botLevel = difficultyManager.selectedLevel
-game.startNewGame()
-}
-}
+    var body: some View {
+        StudioTabRootView()
+    }
 }
 #endif
 // ============================================================================
-// MARK: - 6. Apple Vision Pro (visionOS)
+// MARK: - 6. Apple Vision Pro (visionOS) — full Wave 1-3 parity studio
 // ============================================================================
 #if os(visionOS)
 struct ContentView: View {
-@EnvironmentObject private var gameManager: OnlineGameManager
-@StateObject private var game = GameViewModel()
-@StateObject private var difficultyManager = BotDifficultyManager()
-var body: some View {
-VStack(spacing: 24) {
-HStack(spacing: 24) {
-Text("TicTacToe: NEO-GRID")
-.font(.title.weight(.heavy))
-Spacer()
-Text("X: (game.scoreX)  •  Draws: (game.drawCount)  •  O: (game.scoreO)")
-.font(.headline)
-}
-.padding(.horizontal, 28)
-Text(game.resultMessage ?? game.turnOwnerLabel)
-.font(.title2.weight(.bold))
-BoardView(
-board: game.board,
-boardSize: game.boardSize,
-currentToken: game.currentToken,
-botCandidateIndex: nil,
-recommendedIndex: game.prediction.bestMove?.bestIndex,
-winningLine: game.winningLine,
-isGravityDrop: game.activeGameMode == .gravityDrop,
-lastPlacedIndex: game.lastPlacedIndex,
-lastDropRows: game.lastDropRows,
-moveAnimationID: game.moveAnimationID,
-isGameOver: game.isGameOver,
-isBotTurn: game.matchMode == .bot && game.currentToken == game.botPiece,
-isOnlineOpponentTurn: false,
-useLiquidGlass: true,
-selectCell: game.humanTapped
-)
-.frame(maxWidth: 460, maxHeight: 460)
-HStack(spacing: 16) {
-Button("New Game") { game.startNewGame(keepPiece: true) }
-.buttonStyle(.borderedProminent)
-Button("Play Online") { gameManager.presentMatchmakerInterface() }
-.buttonStyle(.bordered)
-}
-}
-.padding(28)
-.onAppear {
-game.onlineManager = gameManager
-game.botLevel = difficultyManager.selectedLevel
-game.startNewGame()
-}
-}
+    var body: some View {
+        StudioTabRootView()
+    }
 }
 #endif // os(visionOS)
 #Preview {
