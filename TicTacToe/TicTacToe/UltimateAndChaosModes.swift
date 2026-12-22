@@ -18,6 +18,9 @@ enum ChaosPowerUp: String, CaseIterable, Identifiable, Codable {
     case swap = "Swap"
     case bomb = "2×2 Bomb"
     case shield = "Shield"
+    case freeze = "Freeze"
+    case surge = "Surge"
+    case recall = "Recall"
 
     var id: String { rawValue }
 
@@ -26,6 +29,9 @@ enum ChaosPowerUp: String, CaseIterable, Identifiable, Codable {
         case .swap: return "arrow.triangle.2.circlepath"
         case .bomb: return "flame.circle.fill"
         case .shield: return "shield.lefthalf.filled"
+        case .freeze: return "snowflake"
+        case .surge: return "bolt.badge.clock.fill"
+        case .recall: return "arrow.uturn.left.circle.fill"
         }
     }
 
@@ -34,6 +40,9 @@ enum ChaosPowerUp: String, CaseIterable, Identifiable, Codable {
         case .shield: return 2
         case .swap: return 3
         case .bomb: return 4
+        case .freeze: return 3
+        case .surge: return 3
+        case .recall: return 2
         }
     }
 
@@ -42,6 +51,9 @@ enum ChaosPowerUp: String, CaseIterable, Identifiable, Codable {
         case .swap: return "Flip one opponent piece into your own."
         case .bomb: return "Blast a 2×2 area clear (ignores shielded cells)."
         case .shield: return "Lock one of your pieces against swaps, bombs, and fading."
+        case .freeze: return "Your rival earns no Chaos energy on their next placement."
+        case .surge: return "Instantly overcharge your own energy reservoir."
+        case .recall: return "Withdraw your most recently placed piece to reposition it."
         }
     }
 }
@@ -51,8 +63,13 @@ struct ChaosArenaState {
     var energyO: Int = 1
     var shieldedCells: Set<Int> = Set()
     var armedPowerUp: ChaosPowerUp? = nil
+    var frozenEnergyToken: String? = nil
 
     mutating func awardTurnEnergy(for token: String) {
+        if frozenEnergyToken == token {
+            frozenEnergyToken = nil
+            return
+        }
         if token == "X" {
             energyX = min(6, energyX + 1)
         } else {
@@ -117,6 +134,29 @@ struct ChaosArenaState {
                 }
             }
             guard clearedAny else { return false }
+            spend(powerUp, for: currentToken)
+            return true
+
+        case .freeze:
+            frozenEnergyToken = opponent
+            spend(powerUp, for: currentToken)
+            return true
+
+        case .surge:
+            if currentToken == "X" {
+                energyX = min(6, energyX + 4)
+            } else {
+                energyO = min(6, energyO + 4)
+            }
+            spend(powerUp, for: currentToken)
+            return true
+
+        case .recall:
+            guard let last = board.indices.reversed().first(where: {
+                board[$0] == currentToken && !shieldedCells.contains($0)
+            }) else { return false }
+            board[last] = ""
+            shieldedCells.remove(last)
             spend(powerUp, for: currentToken)
             return true
         }
@@ -212,6 +252,20 @@ enum ChaosBotPlanner {
                !state.shieldedCells.contains(center) {
                 return ChaosBotAction(powerUp: .swap, targetIndex: center)
             }
+        }
+
+        // 4. Hard+: Freeze the human's economy when they are close to a Bomb.
+        if level >= 4,
+           energy >= ChaosPowerUp.freeze.cost,
+           state.energy(for: humanPiece) >= 5 {
+            return ChaosBotAction(powerUp: .freeze, targetIndex: 0)
+        }
+
+        // 5. Medium+: Surge to accelerate toward a decisive Swap or Bomb.
+        if level >= 3,
+           energy >= ChaosPowerUp.surge.cost,
+           energy + 1 < ChaosPowerUp.bomb.cost {
+            return ChaosBotAction(powerUp: .surge, targetIndex: 0)
         }
 
         return nil
@@ -536,15 +590,6 @@ final class UltimateTicTacToeViewModel: ObservableObject {
                 let isActiveTarget = ultimate.isMacroPlayable(macroIdx)
                 let microCols = Array(repeating: GridItem(.flexible(), spacing: 3), count: 3)
                 return ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.ultraThinMaterial)
-                .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(
-                isActiveTarget ? ApplePieceTheme.color(for: ultimate.currentToken).opacity(0.75) : Color.primary.opacity(0.12),
-                lineWidth: isActiveTarget ? 2 : 1
-                )
-                )
                 if state == "X" || state == "O" {
                 Image(systemName: state == "X" ? "xmark" : "circle")
                 .font(.system(size: 44, weight: .heavy, design: .rounded))
@@ -574,6 +619,14 @@ final class UltimateTicTacToeViewModel: ObservableObject {
                 .padding(5)
                 }
                 }
+                .liquidGlassStyle(cornerRadius: 12)
+                .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(
+                isActiveTarget ? ApplePieceTheme.color(for: ultimate.currentToken).opacity(0.75) : Color.clear,
+                lineWidth: isActiveTarget ? 2 : 0
+                )
+                )
                 .aspectRatio(1, contentMode: .fit)
                 }
                 }

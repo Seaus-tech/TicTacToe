@@ -20,6 +20,7 @@ final class GameViewModel: ObservableObject {
     @Published var scoreO: Int = 0
     @Published var drawCount: Int = 0
     @Published var winStreak: Int = 0
+    @Published var rating: Int = 1200
 
     @Published var lastPlacedIndex: Int? = nil
     @Published var lastDropRows: Int = 0
@@ -44,6 +45,7 @@ final class GameViewModel: ObservableObject {
 
     var botLevel: Int = 2
     weak var onlineManager: OnlineGameManager?
+    weak var sharePlayBridge: SharePlayCoordinator?
 
     private var botTask: Task<Void, Never>?
 
@@ -51,6 +53,7 @@ final class GameViewModel: ObservableObject {
         blitzClock.onTimeout = { [weak self] in
             self?.handleTurnTimeout()
         }
+        rating = UserDefaults.standard.object(forKey: "ratingPoints") as? Int ?? 1200
     }
 
     var botPiece: String {
@@ -156,7 +159,11 @@ final class GameViewModel: ObservableObject {
         place(token: currentToken, at: targetIndex)
 
         if matchMode == .online {
-            onlineManager?.sendGameMove(cellIndex: targetIndex)
+            if let sharePlayBridge, sharePlayBridge.isSessionActive {
+                sharePlayBridge.sendMove(cellIndex: targetIndex)
+            } else {
+                onlineManager?.sendGameMove(cellIndex: targetIndex)
+            }
         } else if matchMode == .bot && !isGameOver && currentToken == botPiece {
             scheduleBotTurn()
         }
@@ -194,6 +201,16 @@ final class GameViewModel: ObservableObject {
         scoreO = 0
         drawCount = 0
         winStreak = 0
+        SharedStore.winStreak = 0
+    }
+
+    /// Glicko-lite local rating: bigger swings vs stronger bots and while on a streak.
+    private func applyRatingDelta(win: Bool) {
+        let botFactor = Double(botLevel) / 5.0
+        let streakBonus = min(Double(winStreak), 5.0) * 1.2
+        let delta = win ? (14.0 + 10.0 * botFactor + streakBonus) : (10.0 + 6.0 * botFactor)
+        rating = max(800, rating + Int(win ? delta.rounded() : -delta.rounded()))
+        UserDefaults.standard.set(rating, forKey: "ratingPoints")
     }
 
     func updatePrediction() {
@@ -311,16 +328,21 @@ let didHumanWin = (winnerToken == humanPiece)
 if didHumanWin {
 winStreak += 1
 SoundAndHaptics.shared.playWinFanfare()
+applyRatingDelta(win: true)
 onlineManager?.submitScore(winStreak)
+onlineManager?.submitRating(rating)
 if let bossID = activeBossID {
 var defeated = Set(defeatedBossRaw.split(separator: ",").compactMap { Int($0) })
 defeated.insert(bossID)
 defeatedBossRaw = defeated.map(String.init).joined(separator: ",")
+SharedStore.defeatedBossCount = defeated.count
 }
 } else {
 winStreak = 0
+applyRatingDelta(win: false)
 SoundAndHaptics.shared.playDrawTone()
 }
+SharedStore.winStreak = winStreak
 onlineManager?.reportMatchAchievements(
 didWin: didHumanWin,
 botLevel: botLevel,

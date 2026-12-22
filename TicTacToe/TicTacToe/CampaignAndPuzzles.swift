@@ -1,18 +1,10 @@
-//
-//  DailyPuzzle.swift
-//  TicTacToe
-//
-//  Created by Yash Behera on 12/17/26.
-//
-
-
 import SwiftUI
 
 // ============================================================================
 // MARK: - 1. Daily Tactical Puzzle ("Mate in 1 / Fork in 2")
 // ============================================================================
 
-struct DailyPuzzle: Identifiable {
+struct DailyPuzzle: Identifiable, Codable {
     let id: Int
     let title: String
     let objective: String
@@ -70,6 +62,88 @@ enum DailyPuzzleLibrary {
     }
 }
 
+// ============================================================================
+// MARK: - 1b. Puzzle solver, custom puzzle library & community sync
+// ============================================================================
+
+enum PuzzleSolver {
+    /// Every open square where placing X immediately completes a 3-in-a-row.
+    static func immediateWinningMoves(for board: [String]) -> [Int] {
+        let lines: [[Int]] = [
+            [ 0, 1, 2 ], [ 3, 4, 5 ], [ 6, 7, 8 ],
+            [ 0, 3, 6 ], [ 1, 4, 7 ], [ 2, 5, 8 ],
+            [ 0, 4, 8 ], [ 2, 4, 6 ]
+        ]
+        var moves: [Int] = []
+        for index in board.indices where board[index].isEmpty {
+            var probe = board
+            probe[index] = "X"
+            for line in lines {
+                let tokens = line.map { probe[$0] }
+                if tokens.allSatisfy({ $0 == "X" }) {
+                    moves.append(index)
+                    break
+                }
+            }
+        }
+        return moves
+    }
+}
+
+enum CustomPuzzleStore {
+    private static let key = "neogrid.customPuzzles"
+
+    static func load() -> [DailyPuzzle] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let puzzles = try? JSONDecoder().decode([DailyPuzzle].self, from: data) else {
+            return []
+        }
+        return puzzles
+    }
+
+    static func save(_ puzzles: [DailyPuzzle]) {
+        guard let data = try? JSONEncoder().encode(puzzles) else { return }
+        UserDefaults.standard.set(data, forKey: key)
+    }
+
+    static func add(_ puzzle: DailyPuzzle) {
+        var all = load()
+        all.append(puzzle)
+        save(all)
+    }
+
+    static func remove(id: Int) {
+        save(load().filter { $0.id != id })
+    }
+
+    static func nextID() -> Int {
+        (load().map { $0.id }.max() ?? 100) + 1
+    }
+}
+
+#if !os(watchOS)
+enum CommunityPuzzleSync {
+    private static let key = "neogrid.communityPuzzle"
+
+    static func post(_ puzzle: DailyPuzzle) {
+        guard let data = try? JSONEncoder().encode(puzzle) else { return }
+        let store = NSUbiquitousKeyValueStore.default
+        store.set(String(data: data, encoding: .utf8) ?? "", forKey: key)
+        store.synchronize()
+    }
+
+    static func fetch() -> DailyPuzzle? {
+        let store = NSUbiquitousKeyValueStore.default
+        guard let raw = store.string(forKey: key),
+              let data = raw.data(using: .utf8),
+              let puzzle = try? JSONDecoder().decode(DailyPuzzle.self, from: data) else {
+            return nil
+        }
+        return puzzle
+    }
+}
+#endif // !os(watchOS)
+
 struct DailyPuzzleView: View {
     @AppStorage("dailyPuzzleStreak") private var dailyStreak: Int = 0
     @AppStorage("lastSolvedDayKey") private var lastSolvedDayKey: String = ""
@@ -123,7 +197,7 @@ struct DailyPuzzleView: View {
                         } label: {
                             ZStack {
                                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                    .fill(.ultraThinMaterial)
+                                    .fill(Color.clear)
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                                             .strokeBorder(
@@ -139,6 +213,7 @@ struct DailyPuzzleView: View {
                                 }
                             }
                             .frame(width: 84, height: 84)
+                            .liquidGlassStyle(cornerRadius: 16)
                         }
                         .buttonStyle(.plain)
                         .disabled(!token.isEmpty || isSolved)

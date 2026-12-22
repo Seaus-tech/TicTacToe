@@ -363,7 +363,7 @@ enum PlacePrediction {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .liquidGlassStyle(cornerRadius: 12)
                 .overlay(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(.orange.opacity(0.35), lineWidth: 1)

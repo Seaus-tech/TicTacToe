@@ -23,10 +23,16 @@
           "exclusions": [
             "AuthView.deprecated.swift",
             "Info.plist",
+            "LiquidGlass.metal",
           ],
           "platforms": {
             "AppIcon.icon": [ "driverkit", "ios", "macos", "watchos" ],
           },
+        }, {
+          "build-phase": "TicTacToe/resources",
+          "inclusions": [
+            "LiquidGlass.metal",
+          ],
         },
       ],
     }, {
@@ -104,6 +110,8 @@
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks",
         "MACOSX_DEPLOYMENT_TARGET": "$(RECOMMENDED_MACOSX_DEPLOYMENT_TARGET)",
         "MARKETING_VERSION": "1.1",
+        "OTHER_METAL_FLAGS[sdk=watchos*]": "-DNEOGRID_WATCH",
+        "OTHER_METAL_FLAGS[sdk=watchsimulator*]": "-DNEOGRID_WATCH",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.SeausTech.TicTacToe",
         "PRODUCT_BUNDLE_IDENTIFIER[sdk=watch*]": "com.SeausTech.TicTacToe.watchkitapp",
         "PRODUCT_NAME": "$(TARGET_NAME)",
@@ -192,6 +200,8 @@
     "MTL_ENABLE_DEBUG_INFO[config=Release]": "NO",
     "MTL_FAST_MATH": "YES",
     "ONLY_ACTIVE_ARCH[config=Debug]": "YES",
+    "OTHER_METAL_FLAGS[sdk=watchos*]": "-DNEOGRID_WATCH",
+    "OTHER_METAL_FLAGS[sdk=watchsimulator*]": "-DNEOGRID_WATCH",
     "STRING_CATALOG_GENERATE_SYMBOLS": "YES",
     "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG $(inherited)",
     "SWIFT_COMPILATION_MODE[config=Release]": "wholemodule",

@@ -2,10 +2,10 @@ import Foundation
 import SwiftUI
 import AppIntents
 
-#if canImport(FoundationModels) && !os(watchOS)
+#if canImport(FoundationModels) && !os(watchOS) && !os(tvOS)
 import FoundationModels
 #endif
-#if canImport(FoundationModelsCore) && !os(watchOS)
+#if canImport(FoundationModelsCore) && !os(watchOS) && !os(tvOS)
 import FoundationModelsCore
 #endif
 
@@ -49,7 +49,7 @@ enum SiriMatchStorage {
 // MARK: - 2. Siri's Brain (Apple Intelligence FoundationModels + SiriBrain Fallback)
 // ============================================================================
 
-#if canImport(FoundationModels) && !os(watchOS)
+#if canImport(FoundationModels) && !os(watchOS) && !os(tvOS)
 @available(iOS 26.0, macOS 26.0, visionOS 26.0, *)
 @Generable
 struct AppleAIMoveResponse {
@@ -64,7 +64,7 @@ struct AppleAIMoveResponse {
 enum SiriBrain {
     struct SiriDecision {
         static var engineStatus: (label: String, isAppleAI: Bool) {
-#if canImport(FoundationModels) && !os(watchOS)
+#if canImport(FoundationModels) && !os(watchOS) && !os(tvOS)
             if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *) {
                 switch SystemLanguageModel.default.availability {
                 case .available:
@@ -92,7 +92,7 @@ enum SiriBrain {
             return SiriDecision(moveIndex: nil, commentary: "Board’s full—it’s a tie!")
         }
 
-        #if canImport(FoundationModels) && !os(watchOS)
+        #if canImport(FoundationModels) && !os(watchOS) && !os(tvOS)
         if #available(iOS 26.0, macOS 26.0, visionOS 26.0, *),
            SystemLanguageModel.default.isAvailable {
             let boardVisual = (0..<3).map { r in

@@ -162,7 +162,7 @@ struct TutorialView: View {
         } label: {
             ZStack {
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                    .fill(Color.clear)
                     .overlay(
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
                             .strokeBorder(
@@ -182,6 +182,7 @@ struct TutorialView: View {
                 }
             }
             .frame(width: 76, height: 76)
+            .liquidGlassStyle(cornerRadius: 14)
         }
         .buttonStyle(.plain)
     }
@@ -216,7 +217,7 @@ struct TutorialView: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .liquidGlassStyle(cornerRadius: 12)
             .frame(maxWidth: 440)
         }
     }

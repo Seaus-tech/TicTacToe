@@ -48,6 +48,7 @@ final class OnlineGameManager: NSObject, ObservableObject {
     private var remoteRandomSeed: UInt64? = nil
     private var remotePlayerID: String = ""
     private let leaderboardID = "com.SeausTech.TicTacToe.highscore"
+    private let ratingLeaderboardID = "com.SeausTech.TicTacToe.rating"
 
     override init() {
         super.init()
@@ -99,6 +100,14 @@ final class OnlineGameManager: NSObject, ObservableObject {
     func presentLeaderboard() {
         #if !os(watchOS)
         guard isPlayerAuthenticated else { return }
+        #if os(tvOS)
+        if #available(tvOS 26.0, *) {
+            let vc = GKGameCenterViewController(state: .leaderboard(leaderboardID: leaderboardID))
+            vc.gameCenterDelegate = self
+            presentViewController(vc)
+            return
+        }
+        #endif
         let vc = GKGameCenterViewController(leaderboardID: leaderboardID, playerScope: .global, timeScope: .allTime)
         vc.gameCenterDelegate = self
         presentViewController(vc)
@@ -116,6 +125,22 @@ final class OnlineGameManager: NSObject, ObservableObject {
         ) { error in
             if let error {
                 print("Leaderboard submit error:", error.localizedDescription)
+            }
+        }
+        #endif
+    }
+
+    func submitRating(_ rating: Int) {
+        #if !os(watchOS)
+        guard isPlayerAuthenticated else { return }
+        GKLeaderboard.submitScore(
+            rating,
+            context: 0,
+            player: GKLocalPlayer.local,
+            leaderboardIDs: [ratingLeaderboardID]
+        ) { error in
+            if let error {
+                print("Rating leaderboard submit error:", error.localizedDescription)
             }
         }
         #endif

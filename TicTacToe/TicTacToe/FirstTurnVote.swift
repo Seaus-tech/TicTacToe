@@ -81,7 +81,7 @@ struct FirstTurnVoteSheet: View {
         VStack(spacing: 22) {
             ZStack {
                 Circle()
-                    .fill(.ultraThinMaterial)
+                    .fill(Color.clear)
                     .frame(width: 84, height: 84)
                     .overlay(
                         Circle()
@@ -94,6 +94,7 @@ struct FirstTurnVoteSheet: View {
                                 lineWidth: 2.5
                             )
                     )
+                    .liquidGlassStyle(cornerRadius: 42)
 
                 if let resolvedDecision {
                     Image(systemName: resolvedDecision.localIsFirst ? "xmark" : "circle")
@@ -136,7 +137,7 @@ struct FirstTurnVoteSheet: View {
                         }
                         .padding()
                         .frame(maxWidth: .infinity)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .liquidGlassStyle(cornerRadius: 14)
                     }
                     .buttonStyle(.plain)
                     .disabled(localVote != nil)
@@ -158,7 +159,7 @@ struct FirstTurnVoteSheet: View {
                         }
                         .padding()
                         .frame(maxWidth: .infinity)
-                        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .liquidGlassStyle(cornerRadius: 14)
                     }
                     .buttonStyle(.plain)
                     .disabled(localVote != nil)
