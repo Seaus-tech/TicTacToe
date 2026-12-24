@@ -46,6 +46,10 @@ final class GameViewModel: ObservableObject {
     @Published var activeBossID: Int? = nil
     @AppStorage("defeatedBossIDs") private var defeatedBossRaw: String = ""
 
+    // Feature 5: local Glicko-lite rating + rematch queue
+    let ratingStore = RatingStore()
+    let rematchQueue = RematchQueue()
+
     let blitzClock = BlitzClockManager()
 
     var botLevel: Int = 2
@@ -320,6 +324,8 @@ final class GameViewModel: ObservableObject {
             sharedDefaults.set(0, forKey: "winStreak")
             WidgetCenter.shared.reloadTimelines(ofKind: "WinStreakWidget")
             SoundAndHaptics.shared.playDrawTone()
+            ratingStore.record(result: .draw, size: boardSize, mode: activeGameMode)
+            rematchQueue.offer()
             updatePrediction()
             blitzClock.stop()
             return
@@ -363,9 +369,24 @@ boardDimension: boardSize.dimension,
 winStreak: winStreak,
 isOnline: matchMode == .online
 )
+
+// Record Glicko-lite result for this ruleset
+let glickoResult: GlickoResult = didHumanWin ? .win : .loss
+ratingStore.record(result: glickoResult, size: boardSize, mode: activeGameMode)
+
+// Submit peak rating to Game Center rating leaderboard
+let peakRating = Int(ratingStore.highestRating.r.rounded())
+onlineManager?.submitRating(peakRating)
+
 } else {
 SoundAndHaptics.shared.playWinFanfare()
+// Local pass-and-play also updates Glicko for the winning side (X perspective)
+let humanWonLocal = (winnerToken == "X")
+ratingStore.record(result: humanWonLocal ? .win : .loss, size: boardSize, mode: activeGameMode)
 }
+
+// Offer rematch once game ends
+rematchQueue.offer()
 }
     private func scheduleBotTurn() {
         botTask?.cancel()

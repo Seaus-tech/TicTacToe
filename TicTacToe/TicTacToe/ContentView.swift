@@ -1,5 +1,6 @@
 import SwiftUI
 import GameKit
+import Combine
 
 // ============================================================================
 // MARK: - 1. Shared NEO-GRID Studio sections (iOS, iPadOS, macOS, tvOS, visionOS)
@@ -11,8 +12,11 @@ enum AppSection: Hashable {
     case play
     case ultimate
     case dailyPuzzle
+    case puzzleEditor
+    case communityPuzzle
     case campaign
     case tournament
+    case achievements
     case options
     case score
 }
@@ -221,12 +225,18 @@ struct ContentView: View {
             UltimateTicTacToeView()
         case .dailyPuzzle:
             DailyPuzzleView()
+        case .puzzleEditor:
+            PuzzleEditorView()
+        case .communityPuzzle:
+            CommunityPuzzleView()
         case .campaign:
             BossCampaignView { boss in
                 launchBossBattle(boss)
             }
         case .tournament:
             TournamentBracketView()
+        case .achievements:
+            AchievementsView()
         case .options:
             GameOptionsView(
                 game: game,
@@ -253,6 +263,8 @@ struct ContentView: View {
                 palette: activePalette,
 isGameCenterAvailable: gameManager.isPlayerAuthenticated,
 onShowLeaderboard: gameManager.presentLeaderboard,
+onShowRatingLeaderboard: gameManager.presentRatingLeaderboard,
+ratingStore: game.ratingStore,
 onReset: game.resetScores
 )
 }
@@ -269,8 +281,11 @@ switch section {
 case .play: "NEO-GRID"
 case .ultimate: "Ultimate 9×9"
 case .dailyPuzzle: "Daily Puzzle"
+case .puzzleEditor: "Puzzle Editor"
+case .communityPuzzle: "Community Puzzles"
 case .campaign: "Boss Campaign"
 case .tournament: "Tournament"
+case .achievements: "Achievements"
 case .options: "Game Options"
 case .score: "Score"
 }
@@ -471,6 +486,10 @@ Label("Ultimate 9×9", systemImage: "square.grid.3x3.square")
 .tag(AppSection.ultimate)
 Label("Daily Puzzle", systemImage: "calendar.badge.clock")
 .tag(AppSection.dailyPuzzle)
+Label("Puzzle Editor", systemImage: "pencil.and.ruler.fill")
+.tag(AppSection.puzzleEditor)
+Label("Community Puzzles", systemImage: "icloud.fill")
+.tag(AppSection.communityPuzzle)
 Label("Boss Campaign", systemImage: "crown.fill")
 .tag(AppSection.campaign)
 Label("Tournament", systemImage: "person.3.sequence.fill")
@@ -479,6 +498,8 @@ Label("Tournament", systemImage: "person.3.sequence.fill")
 Section("Studio") {
 Label("Game Options", systemImage: "slider.horizontal.3")
 .tag(AppSection.options)
+Label("Achievements", systemImage: "rosette")
+.tag(AppSection.achievements)
 Label("Score & Ranks", systemImage: "trophy.fill")
 .tag(AppSection.score)
 }
@@ -670,6 +691,7 @@ botCandidateIndex: isBotThinking ? botCandidateIndex : nil,
 recommendedIndex: tutorialMove?.bestIndex,
 winningLine: isReviewing ? nil : game.winningLine,
 shieldedCells: game.chaosState.shieldedCells,
+ghostCells: game.chaosState.ghostCells,
 visibleCells: visibleSet,
 isGravityDrop: game.activeGameMode == .gravityDrop,
 lastPlacedIndex: isReviewing ? nil : game.lastPlacedIndex,
@@ -724,32 +746,57 @@ Label("CHAOS ENERGY: " + String(energy) + "/6", systemImage: "bolt.fill")
 ForEach(ChaosPowerUp.allCases) { p in
 let isArmed = game.chaosState.armedPowerUp == p
 let canAfford = energy >= p.cost
+let bgColor: Color = isArmed ? Color.yellow.opacity(0.30) : Color.primary.opacity(0.08)
+let borderColor: Color = isArmed ? Color.yellow : Color.clear
+let labelText: String = p.rawValue + " (" + String(p.cost) + ")"
 Button {
 game.armPowerUp(p)
 } label: {
 HStack(spacing: 4) {
 Image(systemName: p.symbol)
-Text(p.rawValue + " (" + String(p.cost) + ")")
+Text(labelText)
 }
 .font(.caption2.weight(.bold))
 .padding(.horizontal, 10)
 .padding(.vertical, 6)
-.background(isArmed ? Color.yellow.opacity(0.30) : Color.primary.opacity(0.08), in: Capsule())
-.overlay(Capsule().strokeBorder(isArmed ? Color.yellow : Color.clear, lineWidth: 1.5))
+.background(bgColor, in: Capsule())
+.overlay(Capsule().strokeBorder(borderColor, lineWidth: 1.5))
 }
 .buttonStyle(.plain)
 .disabled(!canAfford)
 }
 }
 if let armed = game.chaosState.armedPowerUp {
-Text("Tap a tile to unleash " + armed.rawValue + ": " + armed.description)
+Text(chaosHintText(for: armed))
 .font(.caption2)
 .foregroundStyle(.secondary)
+}
+// Active status badges: Frozen opponent / Ghost decoys on board
+let opponent = game.currentToken == "X" ? "O" : "X"
+if game.chaosState.frozenToken == opponent {
+Label(opponent + " is Frozen — skips next energy gain", systemImage: "snowflake")
+.font(.caption2.weight(.bold))
+.foregroundStyle(.blue)
+}
+let myGhostCount = game.chaosState.ghostCells.values.filter { $0 == game.currentToken }.count
+if myGhostCount > 0 {
+let ghostLabel = myGhostCount == 1 ? "1 Ghost decoy active" : "\(myGhostCount) Ghost decoys active"
+Label(ghostLabel, systemImage: "eye.slash.fill")
+.font(.caption2.weight(.bold))
+.foregroundStyle(.purple)
 }
 }
 .padding(.horizontal, 14)
 .padding(.vertical, 8)
 .liquidGlassStyle(cornerRadius: 16)
+}
+private func chaosHintText(for powerUp: ChaosPowerUp) -> String {
+    switch powerUp {
+    case .recall: return "Tap anywhere to recall your last piece — you get a free replay."
+    case .freeze: return "Tap any cell to freeze your opponent — they skip their next energy gain."
+    case .ghost:  return "Tap an empty cell to place a Ghost decoy — it blocks that cell for one round."
+    default:      return "Tap a tile to unleash \(powerUp.rawValue): \(powerUp.description)"
+    }
 }
 private var quickControlBar: some View {
 let dim = String(selectedBoardSize.dimension)
@@ -912,6 +959,39 @@ Label("Review", systemImage: "backward.end")
 }
 .liquidGlassButtonStyle(isProminent: false)
 }
+}
+// Rematch banner — appears after every finished game
+if game.rematchQueue.isPending {
+HStack(spacing: 10) {
+Image(systemName: "arrow.triangle.2.circlepath")
+.foregroundStyle(.yellow)
+Text("Rematch #\(game.rematchQueue.matchCount + 1)")
+.font(.subheadline.weight(.bold))
+Spacer()
+Button {
+game.rematchQueue.accept()
+onNewGame()
+} label: {
+Text("Rematch")
+.fontWeight(.bold)
+.padding(.horizontal, 14)
+.padding(.vertical, 7)
+.background(Color.yellow.opacity(0.22), in: Capsule())
+.overlay(Capsule().strokeBorder(Color.yellow.opacity(0.6), lineWidth: 1))
+}
+.buttonStyle(.plain)
+Button {
+game.rematchQueue.decline()
+} label: {
+Image(systemName: "xmark")
+.font(.caption.weight(.bold))
+.foregroundStyle(.secondary)
+}
+.buttonStyle(.plain)
+}
+.padding(.horizontal, 14)
+.padding(.vertical, 8)
+.liquidGlassStyle(cornerRadius: 16)
 }
 }
 .controlSize(.large)
@@ -1214,6 +1294,8 @@ let winStreak: Int
 let palette: NeonPalette
 let isGameCenterAvailable: Bool
 let onShowLeaderboard: () -> Void
+let onShowRatingLeaderboard: () -> Void
+let ratingStore: RatingStore
 let onReset: () -> Void
 var body: some View {
 ScrollView(showsIndicators: false) {
@@ -1237,6 +1319,14 @@ Image(systemName: "flame.fill")
 .font(.system(size: 32))
 .foregroundStyle(.orange)
 }
+}
+// Glicko-lite local rating
+NeoGridSectionCard(title: "LOCAL RATING", icon: "chart.line.uptrend.xyaxis", accent: .blue) {
+RatingView(
+store: ratingStore,
+isGameCenterAvailable: isGameCenterAvailable,
+onShowRatingLeaderboard: onShowRatingLeaderboard
+)
 }
 NeoGridSectionCard(title: "GAME CENTER & DATA", icon: "trophy.fill", accent: palette.oColor) {
 Button(action: onShowLeaderboard) {
@@ -1388,6 +1478,8 @@ struct StudioTabRootView: View {
                     palette: activePalette,
                     isGameCenterAvailable: gameManager.isPlayerAuthenticated,
                     onShowLeaderboard: gameManager.presentLeaderboard,
+                    onShowRatingLeaderboard: gameManager.presentRatingLeaderboard,
+                    ratingStore: game.ratingStore,
                     onReset: game.resetScores
                 )
                 .tabItem { Label("Score", systemImage: "trophy.fill") }
@@ -1777,7 +1869,7 @@ color: winColor
 )
 }
 }
-.appleBoardGlass(enabled: useLiquidGlass, in: trayShape)
+.appleBoardGlass(enabled: useLiquidGlass && n <= 8, in: trayShape)
 .frame(width: side, height: side)
 .frame(maxWidth: .infinity, maxHeight: .infinity)
 }
@@ -1861,6 +1953,11 @@ if isFogged {
 Image(systemName: "cloud.fog.fill")
 .font(.system(size: glyphFontSize * 0.55))
 .foregroundStyle(.secondary.opacity(0.35))
+} else if isGhost {
+// Ghost decoy: visually blocked but no real piece
+Image(systemName: "eye.slash.fill")
+.font(.system(size: glyphFontSize * 0.55))
+.foregroundStyle(.purple.opacity(0.55))
 } else {
 pieceGlyph
 .gravityDropPiece(
@@ -1909,6 +2006,7 @@ Image(systemName: skin.symbol(for: currentToken))
 private var activeTintColor: Color? {
 if isWinningCell, !piece.isEmpty { return tokenColor(piece) }
 if isShielded { return .cyan }
+if isGhost { return .purple }
 if isRecommendedMove { return .green }
 if isHovering, let previewToken { return tokenColor(previewToken) }
 if isBotConsidering { return tokenColor(currentToken) }
@@ -1917,6 +2015,7 @@ return nil
 private var borderColor: Color {
 if isWinningCell, !piece.isEmpty { return tokenColor(piece).opacity(0.85) }
 if isShielded { return .cyan.opacity(0.80) }
+if isGhost { return .purple.opacity(0.75) }
 if isRecommendedMove { return .green.opacity(0.85) }
 if isHovering, let previewToken { return tokenColor(previewToken).opacity(0.35) }
 if isBotConsidering { return tokenColor(currentToken).opacity(0.40) }
@@ -2189,9 +2288,11 @@ private struct WatchPlayTab: View {
         let isWinning = game.winningLine?.contains(idx) == true
         let isShielded = game.chaosState.shieldedCells.contains(idx)
         let isBotThinking = !game.isGameOver && game.currentToken == game.botPiece
+        let isGhost = game.chaosState.ghostCells[idx] != nil
         let borderColor: Color = {
             if isWinning, !token.isEmpty { return token == "X" ? palette.xColor : palette.oColor }
             if isShielded { return .cyan.opacity(0.8) }
+            if isGhost { return .purple.opacity(0.75) }
             return .primary.opacity(0.15)
         }()
         return Button {
@@ -2202,13 +2303,17 @@ private struct WatchPlayTab: View {
                     .fill(.ultraThinMaterial)
                     .overlay(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .strokeBorder(borderColor, lineWidth: isWinning || isShielded ? 2 : 1)
+                            .strokeBorder(borderColor, lineWidth: isWinning || isShielded || isGhost ? 2 : 1)
                     )
 
                 if isFogged {
                     Image(systemName: "cloud.fog.fill")
                         .font(.system(size: n == 3 ? 12 : 9))
                         .foregroundStyle(.secondary.opacity(0.4))
+                } else if isGhost {
+                    Image(systemName: "eye.slash.fill")
+                        .font(.system(size: n == 3 ? 12 : 9))
+                        .foregroundStyle(.purple.opacity(0.55))
                 } else if !token.isEmpty {
                     Image(systemName: skin.symbol(for: token))
                         .font(.system(size: n == 3 ? 17 : 12, weight: .heavy))
