@@ -151,7 +151,10 @@ struct ContentView: View {
         } message: {
             Text("Your opponent left the game.")
         }
-        .onAppear(perform: setupGame)
+        .onAppear {
+            setupGame()
+            applyPendingDeepLink()
+        }
         .onChange(of: selectedGameMode) { _, newMode in
             game.activeGameMode = newMode
             startFreshGame()
@@ -207,7 +210,12 @@ struct ContentView: View {
                 skin: activeSkin,
                 palette: activePalette,
                 onNewGame: newGameRequested,
-                onOnlinePlay: gameManager.presentMatchmakerInterface
+                onOnlinePlay: gameManager.presentMatchmakerInterface,
+                onSharePlay: {
+                    gameManager.startSharePlayMatch(
+                        boardSizeRaw: selectedBoardSize.dimension,
+                        gameModeRaw: selectedGameMode.rawValue)
+                }
             )
         case .ultimate:
             UltimateTicTacToeView()
@@ -385,6 +393,35 @@ activeMode = .bot
 game.matchMode = .bot
 game.startNewGame()
 }
+/// Consumes a deep-link launch request queued by an AppIntent
+/// ("Start a Chaos match" / "Start a Gravity Drop game") and configures the
+/// real game engine instead of the Siri snippet-card board.
+private func applyPendingDeepLink() {
+    guard let kind = TicTacToeDeepLink.consume() else { return }
+    selectedSection = .play
+    activeMode = .bot
+    game.matchMode = .bot
+    game.isTutorialMode = false
+    game.activeBossID = nil
+    game.humanPiece = "X"
+
+    switch kind {
+    case .chaosMatch:
+        selectedBoardSize = .three
+        selectedGameMode = .classic
+        game.boardSize = .three
+        game.activeGameMode = .classic
+        game.isChaosMode = true
+    case .gravityDrop:
+        selectedBoardSize = .four
+        selectedGameMode = .gravityDrop
+        game.boardSize = .four
+        game.activeGameMode = .gravityDrop
+        game.isChaosMode = false
+    }
+
+    game.startNewGame(keepPiece: true)
+}
 }
 #endif // os(iOS) || os(macOS)
 private struct NeoGridAmbientBackground: View {
@@ -490,6 +527,7 @@ let skin: PieceSkin
 let palette: NeonPalette
 let onNewGame: () -> Void
 let onOnlinePlay: () -> Void
+let onSharePlay: () -> Void
 @State private var replayStep: Int?
 @State private var botCandidateIndex: Int?
 init(
@@ -502,7 +540,8 @@ useLiquidGlass: Bool,
 skin: PieceSkin,
 palette: NeonPalette,
 onNewGame: @escaping () -> Void,
-onOnlinePlay: @escaping () -> Void
+onOnlinePlay: @escaping () -> Void,
+onSharePlay: @escaping () -> Void = {}
 ) {
 self.game = game
 self.blitzClock = game.blitzClock
@@ -515,6 +554,7 @@ self.skin = skin
 self.palette = palette
 self.onNewGame = onNewGame
 self.onOnlinePlay = onOnlinePlay
+self.onSharePlay = onSharePlay
 }
 static func maxBoardSide(forDimension dimension: Int) -> CGFloat {
 #if os(tvOS)
@@ -856,6 +896,14 @@ Button(action: onOnlinePlay) {
 Label("Play Online", systemImage: "antenna.radiowaves.left.and.right")
 }
 .liquidGlassButtonStyle(isProminent: false)
+#if canImport(GroupActivities)
+if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
+Button(action: onSharePlay) {
+Label("FaceTime", systemImage: "shareplay")
+}
+.liquidGlassButtonStyle(isProminent: false)
+}
+#endif
 if game.isGameOver && !game.replayBoards.isEmpty {
 Button {
 replayStep = 0
@@ -1389,7 +1437,10 @@ struct StudioTabRootView: View {
         } message: {
             Text("Your opponent left the game.")
         }
-        .onAppear(perform: setupGame)
+        .onAppear {
+            setupGame()
+            applyPendingDeepLink()
+        }
         .onChange(of: selectedGameMode) { _, newMode in
             game.activeGameMode = newMode
             startFreshGame()
@@ -1442,7 +1493,12 @@ struct StudioTabRootView: View {
             skin: activeSkin,
             palette: activePalette,
             onNewGame: newGameRequested,
-            onOnlinePlay: gameManager.presentMatchmakerInterface
+            onOnlinePlay: gameManager.presentMatchmakerInterface,
+            onSharePlay: {
+                gameManager.startSharePlayMatch(
+                    boardSizeRaw: selectedBoardSize.dimension,
+                    gameModeRaw: selectedGameMode.rawValue)
+            }
         )
     }
 
@@ -1591,6 +1647,36 @@ struct StudioTabRootView: View {
         game.matchMode = .bot
         game.startNewGame()
     }
+
+    /// Consumes a deep-link launch request queued by an AppIntent
+    /// ("Start a Chaos match" / "Start a Gravity Drop game") and configures
+    /// the real game engine instead of the Siri snippet-card board.
+    private func applyPendingDeepLink() {
+        guard let kind = TicTacToeDeepLink.consume() else { return }
+        selectedSection = .play
+        activeMode = .bot
+        game.matchMode = .bot
+        game.isTutorialMode = false
+        game.activeBossID = nil
+        game.humanPiece = "X"
+
+        switch kind {
+        case .chaosMatch:
+            selectedBoardSize = .three
+            selectedGameMode = .classic
+            game.boardSize = .three
+            game.activeGameMode = .classic
+            game.isChaosMode = true
+        case .gravityDrop:
+            selectedBoardSize = .four
+            selectedGameMode = .gravityDrop
+            game.boardSize = .four
+            game.activeGameMode = .gravityDrop
+            game.isChaosMode = false
+        }
+
+        game.startNewGame(keepPiece: true)
+    }
 }
 #endif // os(tvOS) || os(visionOS)
 #endif
@@ -1606,6 +1692,7 @@ let botCandidateIndex: Int?
 let recommendedIndex: Int?
 let winningLine: [Int]?
     var shieldedCells: Set<Int> = Set()
+var ghostCells: [Int: String] = [:]
 var visibleCells: Set<Int>? = nil
 let isGravityDrop: Bool
 let lastPlacedIndex: Int?
@@ -1663,6 +1750,7 @@ isRecommendedMove: recommendedIndex == index && piece.isEmpty,
 isWinningCell: winningLine?.contains(index) == true,
 isShielded: shieldedCells.contains(index),
 isFogged: isFogged,
+isGhost: ghostCells[index] != nil,
 isGravityDrop: isGravityDrop,
 isLastPlaced: lastPlacedIndex == index,
 lastDropRows: lastDropRows,
@@ -1711,6 +1799,7 @@ let isRecommendedMove: Bool
 let isWinningCell: Bool
 let isShielded: Bool
 let isFogged: Bool
+let isGhost: Bool
 let isGravityDrop: Bool
 let isLastPlaced: Bool
 let lastDropRows: Int

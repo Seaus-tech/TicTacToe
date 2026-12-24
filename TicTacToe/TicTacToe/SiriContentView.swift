@@ -212,7 +212,7 @@ enum SiriBrain {
 @available(iOS 17.0, macOS 14.0, watchOS 10.0, tvOS 17.0, *)
 struct StartSiriTicTacToeIntent: AppIntent {
     static var title: LocalizedStringResource = "Play a Round of TicTacToe with Siri"
-    static var description = IntentDescription("Starts an interactive 3x3 TicTacToe match directly with Siri.")
+    static var description = IntentDescription("Starts an interactive 3x3 TicTacToe match directly.")
     static var openAppWhenRun: Bool = false
 
     @MainActor
@@ -329,22 +329,131 @@ struct SiriPlaceMoveIntent: AppIntent {
             )
             }
             }
+// ============================================================================
+// MARK: - 3b. Deep-Link Launch Requests + Full-App App Intents
+//         ("Start a Chaos match", "Start a Gravity Drop game",
+//          "Check my win streak"). These queue a launch marker that
+//          ContentView consumes on appear to configure the REAL game engine
+//          instead of staying inside the snippet-card board above.
+// ============================================================================
+
+enum TicTacToeDeepLink {
+    static let storageKey = "pendingDeepLinkKind"
+
+    enum Kind: String {
+        case chaosMatch
+        case gravityDrop
+    }
+
+    /// Called from an AppIntent before the app opens.
+    static func queue(_ kind: Kind) {
+        UserDefaults.standard.set(kind.rawValue, forKey: storageKey)
+    }
+
+    /// Called once from the app UI; returns and clears any queued request.
+    static func consume() -> Kind? {
+        let raw = UserDefaults.standard.string(forKey: storageKey)
+        if raw != nil {
+            UserDefaults.standard.removeObject(forKey: storageKey)
+        }
+        return raw.flatMap(Kind.init(rawValue:))
+    }
+}
+
+@available(iOS 17.0, macOS 14.0, watchOS 10.0, tvOS 17.0, *)
+struct StartChaosMatchIntent: AppIntent {
+    static var title: LocalizedStringResource = "Start a Chaos Match"
+    static var description = IntentDescription("Opens TicTacToe straight into a Chaos power-up match against the bot.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        TicTacToeDeepLink.queue(.chaosMatch)
+        return .result(
+            dialog: "Chaos Arena unlocked — energy power-ups are live the moment TicTacToe opens."
+        )
+    }
+}
+
+@available(iOS 17.0, macOS 14.0, watchOS 10.0, tvOS 17.0, *)
+struct StartGravityDropIntent: AppIntent {
+    static var title: LocalizedStringResource = "Start a Gravity Drop Game"
+    static var description = IntentDescription("Opens TicTacToe straight into a 4×4 Gravity Drop match.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        TicTacToeDeepLink.queue(.gravityDrop)
+        return .result(
+            dialog: "Gravity Drop is ready — pieces fall to the floor as soon as TicTacToe opens."
+        )
+    }
+}
+
+@available(iOS 17.0, macOS 14.0, watchOS 10.0, tvOS 17.0, *)
+struct CheckStreaksIntent: AppIntent {
+    static var title: LocalizedStringResource = "Check My Win Streak"
+    static var description = IntentDescription("Reads your current win streak and daily puzzle streak out loud.")
+    static var openAppWhenRun: Bool = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let defaults = UserDefaults.standard
+        let winStreak = defaults.integer(forKey: "winStreak")
+        let dailyPuzzleStreak = defaults.integer(forKey: "dailyPuzzleStreak")
+
+        let winStreakText = winStreak == 1 ? "1 win in a row" : String(winStreak) + " wins in a row"
+        let puzzleStreakText = dailyPuzzleStreak == 1 ? "1-day puzzle streak" : String(dailyPuzzleStreak) + "-day puzzle streak"
+
+        return .result(
+            dialog: "You’re on " + winStreakText + ", with a " + puzzleStreakText + ". Keep the run going!"
+        )
+    }
+}
+
             // ============================================================================
             // MARK: - 4. AppShortcutsProvider (Zero-Setup Voice Phrases)
             // ============================================================================
             @available(iOS 17.0, macOS 14.0, watchOS 10.0, tvOS 17.0, *)
             struct TicTacToeSiriShortcuts: AppShortcutsProvider {
             static var appShortcuts: [AppShortcut] {
-            AppShortcut(
-            intent: StartSiriTicTacToeIntent(),
-            phrases: [
-                "Play a round of TicTacToe with me in \(.applicationName)",
-                "Play TicTacToe with Siri in \(.applicationName)",
-                "Challenge Siri in \(.applicationName)"
-            ],
-            shortTitle: "Play with Siri",
-            systemImageName: "waveform.circle.fill"
-            )
+                AppShortcut(
+                    intent: StartSiriTicTacToeIntent(),
+                    phrases: [
+                        "Play a round of TicTacToe with me in \(.applicationName)",
+                        "Play TicTacToe with Siri in \(.applicationName)",
+                        "Challenge Siri in \(.applicationName)"
+                    ],
+                    shortTitle: "Play with Siri",
+                    systemImageName: "waveform.circle.fill"
+                )
+                AppShortcut(
+                    intent: StartChaosMatchIntent(),
+                    phrases: [
+                        "Start a Chaos match in \(.applicationName)",
+                        "Play a Chaos match in \(.applicationName)"
+                    ],
+                    shortTitle: "Start Chaos Match",
+                    systemImageName: "bolt.fill"
+                )
+                AppShortcut(
+                    intent: StartGravityDropIntent(),
+                    phrases: [
+                        "Start a Gravity Drop game in \(.applicationName)",
+                        "Play Gravity Drop in \(.applicationName)"
+                    ],
+                    shortTitle: "Gravity Drop",
+                    systemImageName: "arrow.down.circle.fill"
+                )
+                AppShortcut(
+                    intent: CheckStreaksIntent(),
+                    phrases: [
+                        "Check my win streak in \(.applicationName)",
+                        "How many wins in a row do I have in \(.applicationName)"
+                    ],
+                    shortTitle: "Check Win Streak",
+                    systemImageName: "flame.fill"
+                )
             }
             }
             // ============================================================================

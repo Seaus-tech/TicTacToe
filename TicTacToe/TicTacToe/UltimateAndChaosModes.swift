@@ -18,30 +18,42 @@ enum ChaosPowerUp: String, CaseIterable, Identifiable, Codable {
     case swap = "Swap"
     case bomb = "2×2 Bomb"
     case shield = "Shield"
+    case freeze = "Freeze"
+    case ghost = "Ghost"
+    case recall = "Recall"
 
     var id: String { rawValue }
 
     var symbol: String {
         switch self {
-        case .swap: return "arrow.triangle.2.circlepath"
-        case .bomb: return "flame.circle.fill"
+        case .swap:   return "arrow.triangle.2.circlepath"
+        case .bomb:   return "flame.circle.fill"
         case .shield: return "shield.lefthalf.filled"
+        case .freeze: return "snowflake"
+        case .ghost:  return "eye.slash.fill"
+        case .recall: return "arrow.uturn.backward.circle.fill"
         }
     }
 
     var cost: Int {
         switch self {
         case .shield: return 2
-        case .swap: return 3
-        case .bomb: return 4
+        case .recall: return 2
+        case .freeze: return 3
+        case .swap:   return 3
+        case .ghost:  return 3
+        case .bomb:   return 4
         }
     }
 
     var description: String {
         switch self {
-        case .swap: return "Flip one opponent piece into your own."
-        case .bomb: return "Blast a 2×2 area clear (ignores shielded cells)."
+        case .swap:   return "Flip one opponent piece into your own."
+        case .bomb:   return "Blast a 2×2 area clear (ignores shielded cells)."
         case .shield: return "Lock one of your pieces against swaps, bombs, and fading."
+        case .freeze: return "Skip the opponent's next energy gain — they earn nothing next turn."
+        case .ghost:  return "Place a decoy on any empty cell; it blocks that cell for one round."
+        case .recall: return "Return your last placed piece to hand and replay a fresh move."
         }
     }
 }
@@ -52,12 +64,29 @@ struct ChaosArenaState {
     var shieldedCells: Set<Int> = Set()
     var armedPowerUp: ChaosPowerUp? = nil
 
+    // Freeze: which token is frozen (skips energy gain next turn)
+    var frozenToken: String? = nil
+    // Ghost: cells occupied by decoys — { cell: ownerToken }
+    var ghostCells: [Int: String] = [:]
+
     mutating func awardTurnEnergy(for token: String) {
+        // A frozen player earns nothing this turn; clear the freeze after
+        if frozenToken == token {
+            frozenToken = nil
+            return
+        }
         if token == "X" {
             energyX = min(6, energyX + 1)
         } else {
             energyO = min(6, energyO + 1)
         }
+    }
+
+    /// Call at the start of each turn to expire ghosts placed by the acting
+    /// token's *opponent* (they last one full round = opponent's next turn).
+    mutating func expireGhosts(for actingToken: String) {
+        let opponent = actingToken == "X" ? "O" : "X"
+        ghostCells = ghostCells.filter { $0.value != opponent }
     }
 
     func energy(for token: String) -> Int {
@@ -117,6 +146,34 @@ struct ChaosArenaState {
                 }
             }
             guard clearedAny else { return false }
+            spend(powerUp, for: currentToken)
+            return true
+
+        case .freeze:
+            // Target must be an empty cell (tapped anywhere to trigger) —
+            // the effect is on the opponent, not on a specific cell.
+            // We use `index` as a dummy tap; just apply the freeze.
+            guard frozenToken == nil else { return false }  // already frozen
+            frozenToken = opponent
+            spend(powerUp, for: currentToken)
+            return true
+
+        case .ghost:
+            // Place a decoy on the tapped empty cell; it blocks that cell
+            // for the opponent's next turn, then expires.
+            guard board.indices.contains(index),
+                  board[index].isEmpty,
+                  ghostCells[index] == nil else { return false }
+            ghostCells[index] = currentToken
+            spend(powerUp, for: currentToken)
+            return true
+
+        case .recall:
+            // Return the current player's most recently placed piece to hand
+            // so they can replay a move. The index parameter is ignored here;
+            // GameViewModel calls this before scheduling a new tap.
+            // We just clear the armed power-up and signal success — the
+            // actual board mutation is handled in GameViewModel.applyRecall().
             spend(powerUp, for: currentToken)
             return true
         }
@@ -211,6 +268,28 @@ enum ChaosBotPlanner {
                board[center] == humanPiece,
                !state.shieldedCells.contains(center) {
                 return ChaosBotAction(powerUp: .swap, targetIndex: center)
+            }
+        }
+
+        // 4. Medium+: Freeze the human when they're on a streak (energy > 4)
+        //    and the bot has enough energy — deny them their next energy gain.
+        if level >= 3 &&
+           energy >= ChaosPowerUp.freeze.cost &&
+           state.frozenToken == nil &&
+           state.energy(for: humanPiece) >= 4 {
+            // Use index 0 as a dummy target (Freeze ignores the cell index)
+            return ChaosBotAction(powerUp: .freeze, targetIndex: 0)
+        }
+
+        // 5. Hard+: Place a Ghost decoy on the cell that would give the human
+        //    an immediate win next turn, blocking it for one round.
+        if level >= 4 && energy >= ChaosPowerUp.ghost.cost {
+            for idx in board.indices where board[idx].isEmpty && state.ghostCells[idx] == nil {
+                var threatTest = board
+                threatTest[idx] = humanPiece
+                if hasWinningLine(board: threatTest, size: size, mode: gameMode, token: humanPiece) {
+                    return ChaosBotAction(powerUp: .ghost, targetIndex: idx)
+                }
             }
         }
 

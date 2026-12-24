@@ -1,12 +1,5 @@
-//
-//  DailyPuzzle.swift
-//  TicTacToe
-//
-//  Created by Yash Behera on 12/17/26.
-//
-
-
 import SwiftUI
+import WidgetKit
 
 // ============================================================================
 // MARK: - 1. Daily Tactical Puzzle ("Mate in 1 / Fork in 2")
@@ -17,7 +10,7 @@ struct DailyPuzzle: Identifiable {
     let title: String
     let objective: String
     let board: [String]
-    let winningMoves: [Int]
+    let winningno3 Moves: [Int]
     let explanation: String
 }
 
@@ -186,6 +179,13 @@ struct DailyPuzzleView: View {
             if lastSolvedDayKey != todayKey {
                 lastSolvedDayKey = todayKey
                 dailyStreak += 1
+                // Mirror to shared App Group so the DailyPuzzleWidget reads
+                // the current values without waiting for a 15-minute refresh.
+                if let shared = UserDefaults(suiteName: "group.com.SeausTech.TicTacToe") {
+                    shared.set(dailyStreak, forKey: "dailyPuzzleStreak")
+                    shared.set(lastSolvedDayKey, forKey: "lastSolvedDayKey")
+                }
+                WidgetCenter.shared.reloadTimelines(ofKind: "DailyPuzzleWidget")
             }
         } else {
             feedbackMessage = "Not quite — O escapes! Tap Reset Puzzle to try again."

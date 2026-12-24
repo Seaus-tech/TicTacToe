@@ -1,6 +1,12 @@
 import Foundation
 import SwiftUI
 import Combine
+import WidgetKit
+
+// Shared App Group UserDefaults — also used by TicTacToeWidgets.swift.
+// Falls back to .standard so the app still works before the App Group
+// entitlement is provisioned (e.g., on Simulator without a profile).
+private let sharedDefaults: UserDefaults = UserDefaults(suiteName: "group.com.SeausTech.TicTacToe") ?? .standard
 
 @MainActor
 final class GameViewModel: ObservableObject {
@@ -48,6 +54,10 @@ final class GameViewModel: ObservableObject {
     private var botTask: Task<Void, Never>?
 
     init() {
+        // Restore the persisted win streak so widgets and Siri queries agree
+        // with the in-game Score tab across launches.
+        winStreak = sharedDefaults.integer(forKey: "winStreak")
+
         blitzClock.onTimeout = { [weak self] in
             self?.handleTurnTimeout()
         }
@@ -139,11 +149,19 @@ final class GameViewModel: ObservableObject {
 
         // Handle armed Chaos Power-Up first
         if isChaosMode, let armed = chaosState.armedPowerUp {
+            // Recall is special — it doesn't target a cell; it removes the last
+            // piece and returns the turn to the current player for a fresh move.
+            if armed == .recall {
+                applyRecall()
+                return
+            }
+
             var mutableBoard = board
             if chaosState.apply(armed, at: index, board: &mutableBoard, dimension: boardSize.dimension, currentToken: currentToken) {
                 board = mutableBoard
                 replayBoards.append(board)
                 SoundAndHaptics.shared.playPowerUpTriggered()
+                // For Freeze/Ghost the turn still ends normally (no board win possible from them alone)
                 evaluateBoardStateAfterMutation(actorToken: currentToken)
                 if !isGameOver && matchMode == .bot && currentToken == botPiece {
                     scheduleBotTurn()
@@ -194,6 +212,8 @@ final class GameViewModel: ObservableObject {
         scoreO = 0
         drawCount = 0
         winStreak = 0
+        sharedDefaults.set(0, forKey: "winStreak")
+        WidgetCenter.shared.reloadTimelines(ofKind: "WinStreakWidget")
     }
 
     func updatePrediction() {
@@ -229,18 +249,26 @@ final class GameViewModel: ObservableObject {
             let col = index % n
             for row in stride(from: n - 1, through: 0, by: -1) {
                 let candidate = row * n + col
-                if board[candidate].isEmpty {
+                if board[candidate].isEmpty && chaosState.ghostCells[candidate] == nil {
                     return candidate
                 }
             }
             return nil
         }
 
+        // Ghost cells count as blocked (empty on the board but reserved)
+        if isChaosMode && chaosState.ghostCells[index] != nil { return nil }
         return board[index].isEmpty ? index : nil
     }
 
     private func place(token: String, at index: Int) {
         let n = boardSize.dimension
+
+        // Expire ghost decoys placed by the opponent on this actor's previous turn
+        if isChaosMode {
+            chaosState.expireGhosts(for: token)
+        }
+
         board[index] = token
 
         let row = index / n
@@ -289,6 +317,8 @@ final class GameViewModel: ObservableObject {
             isDraw = true
             drawCount += 1
             winStreak = 0
+            sharedDefaults.set(0, forKey: "winStreak")
+            WidgetCenter.shared.reloadTimelines(ofKind: "WinStreakWidget")
             SoundAndHaptics.shared.playDrawTone()
             updatePrediction()
             blitzClock.stop()
@@ -310,15 +340,20 @@ if matchMode == .bot || matchMode == .online {
 let didHumanWin = (winnerToken == humanPiece)
 if didHumanWin {
 winStreak += 1
+sharedDefaults.set(winStreak, forKey: "winStreak")
+WidgetCenter.shared.reloadTimelines(ofKind: "WinStreakWidget")
 SoundAndHaptics.shared.playWinFanfare()
 onlineManager?.submitScore(winStreak)
 if let bossID = activeBossID {
 var defeated = Set(defeatedBossRaw.split(separator: ",").compactMap { Int($0) })
 defeated.insert(bossID)
 defeatedBossRaw = defeated.map(String.init).joined(separator: ",")
+WidgetCenter.shared.reloadTimelines(ofKind: "BossCampaignWidget")
 }
 } else {
 winStreak = 0
+sharedDefaults.set(0, forKey: "winStreak")
+WidgetCenter.shared.reloadTimelines(ofKind: "WinStreakWidget")
 SoundAndHaptics.shared.playDrawTone()
 }
 onlineManager?.reportMatchAchievements(
@@ -446,4 +481,40 @@ return line
 }
 return nil
 }
+
+    // ----------------------------------------------------------------
+    // MARK: - Recall power-up
+    // ----------------------------------------------------------------
+
+    /// Removes the acting player's most recently placed piece from the board
+    /// and keeps the turn with that player so they can place again freely.
+    private func applyRecall() {
+        guard isChaosMode else { return }
+        // Find the last move belonging to the current token
+        let lastOwnMove = moveHistory.last(where: { board[$0] == currentToken })
+        guard let recallIndex = lastOwnMove else {
+            chaosState.armedPowerUp = nil
+            return
+        }
+
+        // Deduct cost and disarm
+        let energy = chaosState.energy(for: currentToken)
+        guard energy >= ChaosPowerUp.recall.cost else {
+            chaosState.armedPowerUp = nil
+            return
+        }
+        chaosState.spend(.recall, for: currentToken)
+
+        // Remove the piece
+        board[recallIndex] = ""
+        if let pos = moveHistory.lastIndex(of: recallIndex) {
+            moveHistory.remove(at: pos)
+        }
+        if replayBoards.count > 1 { replayBoards.removeLast() }
+        replayBoards.append(board)
+        SoundAndHaptics.shared.playPowerUpTriggered()
+
+        // Turn stays with currentToken — no token flip, no bot schedule
+        updatePrediction()
+    }
 }
