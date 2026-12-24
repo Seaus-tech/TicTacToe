@@ -1,5 +1,5 @@
 #if os(Windows)
-// DEPRECATED
+// DEPRECATED. Windows now uses Visual Studio(c++/c+/c/h/h+/f#) 
 import SwiftCrossUI
 import DefaultBackend
 

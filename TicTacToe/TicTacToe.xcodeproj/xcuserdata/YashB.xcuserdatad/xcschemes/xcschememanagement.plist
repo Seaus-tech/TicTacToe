@@ -9,9 +9,19 @@
 			<key>orderHint</key>
 			<integer>7</integer>
 		</dict>
+		<key>TicTacToeWidgetsExtension.xcscheme_^#shared#^_</key>
+		<dict>
+			<key>orderHint</key>
+			<integer>13</integer>
+		</dict>
 	</dict>
 	<key>SuppressBuildableAutocreation</key>
 	<dict>
+		<key>C3175CE130DB042E00E50F9A</key>
+		<dict>
+			<key>primary</key>
+			<true/>
+		</dict>
 		<key>C390434B2FC52523000E6001</key>
 		<dict>
 			<key>primary</key>

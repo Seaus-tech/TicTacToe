@@ -50,9 +50,31 @@ final class OnlineGameManager: NSObject, ObservableObject {
     private let leaderboardID = "com.SeausTech.TicTacToe.highscore"
     private let ratingLeaderboardID = "com.SeausTech.TicTacToe.rating"
 
+    // SharePlay transport — nil on watchOS or when GroupActivities unavailable
+    #if canImport(GroupActivities)
+    @available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *)
+    private(set) lazy var sharePlay: SharePlayManager = {
+        let mgr = SharePlayManager()
+        // Bridge SharePlay callbacks to the same closures GKMatch uses so
+        // GameViewModel.receiveOnlineMove works without any changes.
+        mgr.onMoveReceived       = { [weak self] idx in self?.onMoveReceived?(idx) }
+        mgr.onResetReceived      = { [weak self] in self?.onResetReceived?() }
+        mgr.onBoardConfigReceived = { [weak self] size, mode in self?.onBoardConfigReceived?(size, mode) }
+        mgr.onSessionStarted     = { [weak self] isFirst in self?.onMatchStarted?(isFirst) }
+        mgr.onSessionEnded       = { [weak self] in self?.onOpponentDisconnected?() }
+        return mgr
+    }()
+    #endif
+
     override init() {
         super.init()
         authenticatePlayer()
+        // Begin watching for incoming FaceTime SharePlay invitations.
+        #if canImport(GroupActivities)
+        if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
+            sharePlay.observeIncomingSessions()
+        }
+        #endif
     }
 
     func authenticatePlayer() {
@@ -200,6 +222,11 @@ final class OnlineGameManager: NSObject, ObservableObject {
                 randomSeed: nil
             )
         )
+        #if canImport(GroupActivities)
+        if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
+            if sharePlay.isSessionActive { sharePlay.sendReset() }
+        }
+        #endif
     }
 
     func sendGameMove(cellIndex: Int) {
@@ -213,6 +240,12 @@ final class OnlineGameManager: NSObject, ObservableObject {
                 randomSeed: nil
             )
         )
+        // Also route through SharePlay if that session is active
+        #if canImport(GroupActivities)
+        if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
+            if sharePlay.isSessionActive { sharePlay.sendMove(cellIndex: cellIndex) }
+        }
+        #endif
     }
 
     func sendBoardConfig(boardSizeRaw: Int, gameModeRaw: String) {
@@ -226,6 +259,22 @@ final class OnlineGameManager: NSObject, ObservableObject {
                 randomSeed: nil
             )
         )
+        #if canImport(GroupActivities)
+        if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
+            if sharePlay.isSessionActive { sharePlay.sendBoardConfig(boardSizeRaw: boardSizeRaw, gameModeRaw: gameModeRaw) }
+        }
+        #endif
+    }
+
+    /// Propose a SharePlay session over an active FaceTime call.
+    /// Call this from the Play Online button when the user is already in a
+    /// FaceTime call; the system will show the standard SharePlay sheet.
+    func startSharePlayMatch(boardSizeRaw: Int, gameModeRaw: String) {
+        #if canImport(GroupActivities)
+        if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
+            sharePlay.startActivity(boardSizeRaw: boardSizeRaw, gameModeRaw: gameModeRaw)
+        }
+        #endif
     }
 
     private func sendPacket(_ packet: OnlinePacket) {
