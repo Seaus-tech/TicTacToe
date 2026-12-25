@@ -369,23 +369,17 @@ boardDimension: boardSize.dimension,
 winStreak: winStreak,
 isOnline: matchMode == .online
 )
-
-// Record Glicko-lite result for this ruleset
+// Record Glicko-lite result and submit peak rating to Game Center
 let glickoResult: GlickoResult = didHumanWin ? .win : .loss
 ratingStore.record(result: glickoResult, size: boardSize, mode: activeGameMode)
-
-// Submit peak rating to Game Center rating leaderboard
 let peakRating = Int(ratingStore.highestRating.r.rounded())
 onlineManager?.submitRating(peakRating)
-
 } else {
 SoundAndHaptics.shared.playWinFanfare()
-// Local pass-and-play also updates Glicko for the winning side (X perspective)
 let humanWonLocal = (winnerToken == "X")
 ratingStore.record(result: humanWonLocal ? .win : .loss, size: boardSize, mode: activeGameMode)
 }
-
-// Offer rematch once game ends
+// Offer rematch after every game ends
 rematchQueue.offer()
 }
     private func scheduleBotTurn() {

@@ -10,7 +10,7 @@ struct DailyPuzzle: Identifiable, Codable {
     let title: String
     let objective: String
     let board: [String]
-    let winningno3 Moves: [Int]
+    let winningMoves: [Int]
     let explanation: String
 }
 
@@ -486,3 +486,378 @@ struct BossCampaignView: View {
                     .liquidGlassStyle(cornerRadius: 20)
                     }
                     }
+
+// ============================================================================
+// MARK: - 4. Puzzle Editor (author a 3×3 position and save it locally)
+// ============================================================================
+
+#if !os(watchOS)
+struct PuzzleEditorView: View {
+    @State private var board: [String] = Array(repeating: "", count: 9)
+    @State private var title: String = ""
+    @State private var objective: String = ""
+    @State private var explanation: String = ""
+    @State private var activePen: String = "X"   // "X", "O", or "erase"
+    @State private var savedAlert: Bool = false
+    @State private var postedAlert: Bool = false
+    @State private var validationError: String? = nil
+
+    private var detectedWinningMoves: [Int] {
+        PuzzleSolver.immediateWinningMoves(for: board)
+    }
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 18) {
+                // Header
+                HStack(spacing: 8) {
+                    Image(systemName: "pencil.and.ruler.fill")
+                        .foregroundStyle(.purple)
+                    Text("PUZZLE EDITOR")
+                        .font(.caption.weight(.heavy))
+                    Spacer()
+                    Text(detectedWinningMoves.isEmpty ? "No win detected" : "\(detectedWinningMoves.count) win move(s)")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(detectedWinningMoves.isEmpty ? Color.secondary : Color.green)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .liquidGlassStyle(cornerRadius: 999)
+                .frame(maxWidth: 420)
+
+                // Pen selector
+                HStack(spacing: 10) {
+                    ForEach(["X", "O", "erase"], id: \.self) { pen in
+                        Button { activePen = pen } label: {
+                            Label(pen == "erase" ? "Erase" : pen,
+                                  systemImage: pen == "X" ? "xmark" : pen == "O" ? "circle" : "eraser")
+                                .font(.caption.weight(.bold))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 7)
+                                .background(activePen == pen ? Color.purple.opacity(0.25) : Color.primary.opacity(0.08),
+                                            in: Capsule())
+                                .overlay(Capsule().strokeBorder(activePen == pen ? Color.purple : Color.clear, lineWidth: 1.5))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+
+                // 3×3 edit grid
+                let cols = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+                LazyVGrid(columns: cols, spacing: 10) {
+                    ForEach(0..<9) { idx in
+                        let token = board[idx]
+                        let isWin = detectedWinningMoves.contains(idx)
+                        Button {
+                            if activePen == "erase" {
+                                board[idx] = ""
+                            } else {
+                                board[idx] = (board[idx] == activePen) ? "" : activePen
+                            }
+                        } label: {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                    .fill(isWin ? Color.green.opacity(0.18) : Color.clear)
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                            .strokeBorder(isWin ? Color.green : Color.primary.opacity(0.14),
+                                                          lineWidth: isWin ? 2 : 1)
+                                    )
+                                if !token.isEmpty {
+                                    Image(systemName: token == "X" ? "xmark" : "circle")
+                                        .font(.system(size: 32, weight: .heavy, design: .rounded))
+                                        .foregroundStyle(ApplePieceTheme.gradient(for: token))
+                                }
+                            }
+                            .frame(width: 84, height: 84)
+                            .liquidGlassStyle(cornerRadius: 16)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(width: 272)
+
+                // Metadata fields
+                VStack(spacing: 12) {
+                    #if os(iOS) || os(macOS) || os(visionOS)
+                    TextField("Puzzle title", text: $title)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Objective (shown to solver)", text: $objective)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("Explanation (shown after solve)", text: $explanation)
+                        .textFieldStyle(.roundedBorder)
+                    #endif
+                }
+                .frame(maxWidth: 272)
+
+                if let error = validationError {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.orange)
+                }
+
+                // Actions
+                HStack(spacing: 12) {
+                    Button {
+                        savePuzzle()
+                    } label: {
+                        Label("Save Locally", systemImage: "square.and.arrow.down")
+                    }
+                    .liquidGlassButtonStyle(isProminent: true)
+
+                    Button {
+                        postCommunity()
+                    } label: {
+                        Label("Post to Community", systemImage: "icloud.and.arrow.up")
+                    }
+                    .liquidGlassButtonStyle(isProminent: false)
+                    .disabled(detectedWinningMoves.isEmpty || title.isEmpty)
+                }
+
+                Button("Clear Board", role: .destructive) {
+                    board = Array(repeating: "", count: 9)
+                    validationError = nil
+                }
+                .liquidGlassButtonStyle(isProminent: false)
+            }
+            .padding(24)
+            .frame(maxWidth: 500)
+            .frame(maxWidth: .infinity)
+        }
+        .alert("Puzzle Saved!", isPresented: $savedAlert) { Button("OK") {} }
+        .alert("Posted to Community!", isPresented: $postedAlert) {
+            Button("OK") {}
+        } message: {
+            Text("Your puzzle is now shared via iCloud KV and will appear for other players this month.")
+        }
+    }
+
+    private func validate() -> Bool {
+        if title.trimmingCharacters(in: .whitespaces).isEmpty {
+            validationError = "Please add a title."
+            return false
+        }
+        if detectedWinningMoves.isEmpty {
+            validationError = "The board must have at least one immediate X winning move."
+            return false
+        }
+        validationError = nil
+        return true
+    }
+
+    private func savePuzzle() {
+        guard validate() else { return }
+        let puzzle = DailyPuzzle(
+            id: CustomPuzzleStore.nextID(),
+            title: title,
+            objective: objective.isEmpty ? "X to move — find the winning move." : objective,
+            board: board,
+            winningMoves: detectedWinningMoves,
+            explanation: explanation.isEmpty ? "Well spotted!" : explanation
+        )
+        CustomPuzzleStore.add(puzzle)
+        savedAlert = true
+    }
+
+    private func postCommunity() {
+        guard validate() else { return }
+        let puzzle = DailyPuzzle(
+            id: CustomPuzzleStore.nextID(),
+            title: title,
+            objective: objective.isEmpty ? "X to move — find the winning move." : objective,
+            board: board,
+            winningMoves: detectedWinningMoves,
+            explanation: explanation.isEmpty ? "Well spotted!" : explanation
+        )
+        CommunityPuzzleSync.post(puzzle)
+        CustomPuzzleStore.add(puzzle)
+        postedAlert = true
+    }
+}
+
+// ============================================================================
+// MARK: - 5. Community Puzzle View (fetch the monthly iCloud KV puzzle)
+// ============================================================================
+
+struct CommunityPuzzleView: View {
+    @State private var communityPuzzle: DailyPuzzle? = nil
+    @State private var customPuzzles: [DailyPuzzle] = []
+    @State private var board: [String] = Array(repeating: "", count: 9)
+    @State private var isSolved: Bool = false
+    @State private var feedbackMessage: String? = nil
+    @State private var selectedPuzzle: DailyPuzzle? = nil
+    @State private var isLoading: Bool = true
+
+    var body: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 18) {
+                // Community (iCloud KV) puzzle
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "icloud.fill")
+                            .foregroundStyle(.blue)
+                        Text("MONTHLY COMMUNITY PUZZLE")
+                            .font(.caption.weight(.heavy))
+                        Spacer()
+                        if isLoading {
+                            ProgressView().scaleEffect(0.7)
+                        } else {
+                            Button("Refresh") { loadCommunity() }
+                                .font(.caption.weight(.bold))
+                                .buttonStyle(.borderless)
+                        }
+                    }
+
+                    if let puzzle = communityPuzzle {
+                        puzzleCard(puzzle, isSelected: selectedPuzzle?.id == puzzle.id)
+                    } else if !isLoading {
+                        Text("No community puzzle this month yet. Post one from the Puzzle Editor!")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(16)
+                .liquidGlassStyle(cornerRadius: 22)
+                .frame(maxWidth: 500)
+
+                // Locally saved puzzles
+                if !customPuzzles.isEmpty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("YOUR SAVED PUZZLES")
+                            .font(.caption.weight(.heavy))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 4)
+
+                        ForEach(customPuzzles) { puzzle in
+                            puzzleCard(puzzle, isSelected: selectedPuzzle?.id == puzzle.id)
+                        }
+                    }
+                    .frame(maxWidth: 500)
+                }
+
+                // Active puzzle board
+                if let puzzle = selectedPuzzle {
+                    activePuzzleBoard(puzzle)
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: .infinity)
+        }
+        .onAppear {
+            loadCommunity()
+            customPuzzles = CustomPuzzleStore.load()
+        }
+    }
+
+    private func puzzleCard(_ puzzle: DailyPuzzle, isSelected: Bool) -> some View {
+        Button {
+            selectedPuzzle = puzzle
+            board = puzzle.board
+            isSolved = false
+            feedbackMessage = nil
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(puzzle.title)
+                        .font(.subheadline.weight(.bold))
+                    Text(puzzle.objective)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "chevron.right")
+                    .foregroundStyle(isSelected ? .green : .secondary)
+                    .font(.caption.weight(.bold))
+            }
+            .padding(14)
+            .background(isSelected ? Color.green.opacity(0.12) : Color.primary.opacity(0.06),
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+
+    @ViewBuilder
+    private func activePuzzleBoard(_ puzzle: DailyPuzzle) -> some View {
+        VStack(spacing: 12) {
+            Text(puzzle.title)
+                .font(.title3.weight(.bold))
+            Text(puzzle.objective)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            let cols = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
+            LazyVGrid(columns: cols, spacing: 10) {
+                ForEach(0..<9) { idx in
+                    let token = board.indices.contains(idx) ? board[idx] : ""
+                    Button { handleTap(idx, puzzle: puzzle) } label: {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .fill(Color.clear)
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                        .strokeBorder(
+                                            (isSolved && puzzle.winningMoves.contains(idx)) ? Color.green : Color.primary.opacity(0.14),
+                                            lineWidth: (isSolved && puzzle.winningMoves.contains(idx)) ? 2.5 : 1
+                                        )
+                                )
+                            if !token.isEmpty {
+                                Image(systemName: token == "X" ? "xmark" : "circle")
+                                    .font(.system(size: 32, weight: .heavy, design: .rounded))
+                                    .foregroundStyle(ApplePieceTheme.gradient(for: token))
+                            }
+                        }
+                        .frame(width: 84, height: 84)
+                        .liquidGlassStyle(cornerRadius: 16)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!token.isEmpty || isSolved)
+                }
+            }
+            .frame(width: 272)
+
+            if let msg = feedbackMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: isSolved ? "checkmark.seal.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(isSolved ? .green : .orange)
+                    Text(msg).font(.caption.weight(.semibold))
+                }
+                .padding(14)
+                .liquidGlassStyle(cornerRadius: 14)
+            }
+
+            Button { board = puzzle.board; isSolved = false; feedbackMessage = nil } label: {
+                Label("Reset", systemImage: "arrow.clockwise")
+            }
+            .liquidGlassButtonStyle(isProminent: false)
+        }
+        .padding(20)
+        .liquidGlassStyle(cornerRadius: 22)
+        .frame(maxWidth: 500)
+    }
+
+    private func handleTap(_ idx: Int, puzzle: DailyPuzzle) {
+        board[idx] = "X"
+        if puzzle.winningMoves.contains(idx) {
+            isSolved = true
+            feedbackMessage = "Solved! " + puzzle.explanation
+            SoundAndHaptics.shared.playWinFanfare()
+        } else {
+            feedbackMessage = "Not quite — that doesn't create an immediate win. Reset and try again."
+            SoundAndHaptics.shared.playDrawTone()
+        }
+    }
+
+    private func loadCommunity() {
+        isLoading = true
+        Task {
+            // NSUbiquitousKeyValueStore is synchronous but can block momentarily;
+            // dispatch off main to avoid any jank on first load.
+            let puzzle = await MainActor.run { CommunityPuzzleSync.fetch() }
+            communityPuzzle = puzzle
+            isLoading = false
+        }
+    }
+}
+#endif // !os(watchOS)

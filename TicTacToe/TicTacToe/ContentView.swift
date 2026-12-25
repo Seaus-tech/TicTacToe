@@ -980,9 +980,7 @@ Text("Rematch")
 .overlay(Capsule().strokeBorder(Color.yellow.opacity(0.6), lineWidth: 1))
 }
 .buttonStyle(.plain)
-Button {
-game.rematchQueue.decline()
-} label: {
+Button { game.rematchQueue.decline() } label: {
 Image(systemName: "xmark")
 .font(.caption.weight(.bold))
 .foregroundStyle(.secondary)
@@ -1320,7 +1318,6 @@ Image(systemName: "flame.fill")
 .foregroundStyle(.orange)
 }
 }
-// Glicko-lite local rating
 NeoGridSectionCard(title: "LOCAL RATING", icon: "chart.line.uptrend.xyaxis", accent: .blue) {
 RatingView(
 store: ratingStore,
