@@ -15,7 +15,7 @@ import GroupActivities
 // same GameViewModel hooks, so a FaceTime match behaves identically to a
 // Game Center match (board config sync, first-turn vote + hardware coin flip,
 // moves, rematch). Only the packet plumbing differs.
-struct SharePlayEvent: Codable, Equatable {
+struct SharePlayEvent: Codable, Equatable, Sendable {
     enum Kind: String, Codable {
         case move
         case reset
@@ -66,12 +66,12 @@ final class SharePlayCoordinator: NSObject, ObservableObject {
     func startSharing() async {
         let activity = NeoGridSharePlayActivity()
         do {
-            switch await activity.prepare() {
-            case .success:
+            switch await activity.prepareForActivation() {
+            case .activationPreferred:
                 _ = try await activity.activate()
-            case .failure(let error):
-                print("SharePlay prepare failed:", error.localizedDescription)
-            case .cancelled:
+            case .activationDisabled:
+                print("SharePlay activation disabled (no call in progress)")
+            default:
                 break
             }
         } catch {
@@ -233,13 +233,12 @@ final class SharePlayCoordinator: NSObject, ObservableObject {
 
 /// The GroupActivity that advertises a NEO-GRID FaceTime match in the
 /// SharePlay sheet and the FaceTime interstitial.
-struct NeoGridSharePlayActivity: GroupActivity {
+struct NeoGridSharePlayActivity: GroupActivity, Sendable {
     var metadata: GroupActivityMetadata {
         var info = GroupActivityMetadata()
         info.title = "NEO-GRID Match"
         info.subtitle = "Live Tic-Tac-Toe over FaceTime"
         info.type = .generic
-        info.isShareable = true
         return info
     }
 }
@@ -257,7 +256,7 @@ final class SharePlayInvitationObserver: ObservableObject {
     func startObserving(onJoin: @escaping (GroupSession<NeoGridSharePlayActivity>) -> Void) {
         tasks.insert(
             Task { [weak self] in
-                for await session in NeoGridSharePlayActivity.sessions {
+                for await session in NeoGridSharePlayActivity.sessions() {
                     guard let self else { return }
                     await MainActor.run {
                         _ = self

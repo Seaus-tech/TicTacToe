@@ -123,14 +123,35 @@ final class OnlineGameManager: NSObject, ObservableObject {
         #if !os(watchOS)
         guard isPlayerAuthenticated else { return }
         #if os(tvOS)
-        if #available(tvOS 26.0, *) {
-            let vc = GKGameCenterViewController(state: .leaderboard(leaderboardID: leaderboardID))
-            vc.gameCenterDelegate = self
-            presentViewController(vc)
+        if #available(tvOS 18.0, *) {
+            GKAccessPoint.shared.trigger(
+                leaderboardID: leaderboardID,
+                playerScope: .global,
+                timeScope: .allTime
+            ) {}
             return
         }
         #endif
         let vc = GKGameCenterViewController(leaderboardID: leaderboardID, playerScope: .global, timeScope: .allTime)
+        vc.gameCenterDelegate = self
+        presentViewController(vc)
+        #endif
+    }
+
+    func presentRatingLeaderboard() {
+        #if !os(watchOS)
+        guard isPlayerAuthenticated else { return }
+        #if os(tvOS)
+        if #available(tvOS 18.0, *) {
+            GKAccessPoint.shared.trigger(
+                leaderboardID: ratingLeaderboardID,
+                playerScope: .global,
+                timeScope: .allTime
+            ) {}
+            return
+        }
+        #endif
+        let vc = GKGameCenterViewController(leaderboardID: ratingLeaderboardID, playerScope: .global, timeScope: .allTime)
         vc.gameCenterDelegate = self
         presentViewController(vc)
         #endif
