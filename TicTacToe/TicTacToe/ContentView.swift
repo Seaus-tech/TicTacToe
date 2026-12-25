@@ -253,6 +253,8 @@ struct ContentView: View {
                 palette: activePalette,
 isGameCenterAvailable: gameManager.isPlayerAuthenticated,
 onShowLeaderboard: gameManager.presentLeaderboard,
+onShowRatingLeaderboard: gameManager.presentRatingLeaderboard,
+ratingStore: game.ratingStore,
 onReset: game.resetScores
 )
 }
@@ -913,6 +915,37 @@ Label("Review", systemImage: "backward.end")
 .liquidGlassButtonStyle(isProminent: false)
 }
 }
+// Rematch banner — appears after every finished game
+if game.rematchQueue.isPending {
+HStack(spacing: 10) {
+Image(systemName: "arrow.triangle.2.circlepath")
+.foregroundStyle(.yellow)
+Text("Rematch #\(game.rematchQueue.matchCount + 1)")
+.font(.subheadline.weight(.bold))
+Spacer()
+Button {
+game.rematchQueue.accept()
+onNewGame()
+} label: {
+Text("Rematch")
+.fontWeight(.bold)
+.padding(.horizontal, 14)
+.padding(.vertical, 7)
+.background(Color.yellow.opacity(0.22), in: Capsule())
+.overlay(Capsule().strokeBorder(Color.yellow.opacity(0.6), lineWidth: 1))
+}
+.buttonStyle(.plain)
+Button { game.rematchQueue.decline() } label: {
+Image(systemName: "xmark")
+.font(.caption.weight(.bold))
+.foregroundStyle(.secondary)
+}
+.buttonStyle(.plain)
+}
+.padding(.horizontal, 14)
+.padding(.vertical, 8)
+.liquidGlassStyle(cornerRadius: 16)
+}
 }
 .controlSize(.large)
 }
@@ -1214,6 +1247,8 @@ let winStreak: Int
 let palette: NeonPalette
 let isGameCenterAvailable: Bool
 let onShowLeaderboard: () -> Void
+let onShowRatingLeaderboard: () -> Void
+let ratingStore: RatingStore
 let onReset: () -> Void
 var body: some View {
 ScrollView(showsIndicators: false) {
@@ -1237,6 +1272,13 @@ Image(systemName: "flame.fill")
 .font(.system(size: 32))
 .foregroundStyle(.orange)
 }
+}
+NeoGridSectionCard(title: "LOCAL RATING", icon: "chart.line.uptrend.xyaxis", accent: .blue) {
+RatingView(
+store: ratingStore,
+isGameCenterAvailable: isGameCenterAvailable,
+onShowRatingLeaderboard: onShowRatingLeaderboard
+)
 }
 NeoGridSectionCard(title: "GAME CENTER & DATA", icon: "trophy.fill", accent: palette.oColor) {
 Button(action: onShowLeaderboard) {
@@ -1388,6 +1430,8 @@ struct StudioTabRootView: View {
                     palette: activePalette,
                     isGameCenterAvailable: gameManager.isPlayerAuthenticated,
                     onShowLeaderboard: gameManager.presentLeaderboard,
+                    onShowRatingLeaderboard: gameManager.presentRatingLeaderboard,
+                    ratingStore: game.ratingStore,
                     onReset: game.resetScores
                 )
                 .tabItem { Label("Score", systemImage: "trophy.fill") }

@@ -402,12 +402,12 @@ struct CheckStreaksIntent: AppIntent {
         let winStreak = defaults.integer(forKey: "winStreak")
         let dailyPuzzleStreak = defaults.integer(forKey: "dailyPuzzleStreak")
 
-        let winStreakText = winStreak == 1 ? "1 win in a row" : String(winStreak) + " wins in a row"
-        let puzzleStreakText = dailyPuzzleStreak == 1 ? "1-day puzzle streak" : String(dailyPuzzleStreak) + "-day puzzle streak"
-
-        return .result(
-            dialog: "You’re on " + winStreakText + ", with a " + puzzleStreakText + ". Keep the run going!"
-        )
+        let winPart: String
+        if winStreak == 1 { winPart = "1 win in a row" } else { winPart = "\(winStreak) wins in a row" }
+        let puzzlePart: String
+        if dailyPuzzleStreak == 1 { puzzlePart = "a 1-day streak" } else { puzzlePart = "a \(dailyPuzzleStreak)-day streak" }
+        let streakDialog = "You're on \(winPart), with \(puzzlePart). Keep it up!"
+        return .result(dialog: IntentDialog(stringLiteral: streakDialog))
     }
 }
 
