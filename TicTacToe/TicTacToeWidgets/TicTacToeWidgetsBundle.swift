@@ -1,9 +1,8 @@
+// TicTacToeWidgetsBundle.swift
+// TicTacToeWidgets
 //
-//  TicTacToeWidgetsBundle.swift
-//  TicTacToeWidgets
-//
-//  Created by Yash Behera on 12/22/26.
-//
+// Single @main entry point for the Widget Extension target.
+// All widget implementations live in TicTacToeWidgets.swift.
 
 import WidgetKit
 import SwiftUI
@@ -11,6 +10,8 @@ import SwiftUI
 @main
 struct TicTacToeWidgetsBundle: WidgetBundle {
     var body: some Widget {
-        TicTacToeWidgets()
+        WinStreakWidget()
+        DailyPuzzleWidget()
+        BossCampaignWidget()
     }
 }
