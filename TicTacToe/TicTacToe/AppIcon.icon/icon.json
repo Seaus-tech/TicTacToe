@@ -51,6 +51,7 @@
             }
           ],
           "fill" : "none",
+          "glass" : true,
           "hidden" : false,
           "image-name" : "6_Winning_Accent.svg",
           "name" : "6_Winning_Accent",
@@ -71,11 +72,6 @@
           "hidden" : true,
           "image-name" : "4_Grid_Cross 2.svg",
           "name" : "4_Grid_Cross 2"
-        },
-        {
-          "hidden" : true,
-          "image-name" : "1_Background 3.svg",
-          "name" : "1_Background 3"
         }
       ],
       "shadow" : {
@@ -108,6 +104,11 @@
           "name" : "1_Background_Light"
         },
         {
+          "hidden" : true,
+          "image-name" : "1_Background 3.svg",
+          "name" : "1_Background 3"
+        },
+        {
           "blend-mode" : "normal",
           "fill" : "automatic",
           "glass" : true,
@@ -132,12 +133,28 @@
         "enabled" : true,
         "value" : 0.3
       }
+    },
+    {
+      "layers" : [
+
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
     }
   ],
   "supported-platforms" : {
     "circles" : [
       "watchOS"
     ],
-    "squares" : "shared"
+    "squares" : [
+      "iOS",
+      "macOS"
+    ]
   }
 }
