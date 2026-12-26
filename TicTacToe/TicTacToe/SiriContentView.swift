@@ -110,8 +110,8 @@ enum SiriBrain {
             Pick one valid open index from \(open) to win or block X, and give a short, playful Siri-style comment.
             """
 
-            if let session = try? LanguageModelSession(),
-               let reply = try? await session.respond(to: prompt, generating: AppleAIMoveResponse.self),
+            let session = LanguageModelSession()
+            if let reply = try? await session.respond(to: prompt, generating: AppleAIMoveResponse.self),
                open.contains(reply.content.cellIndex) {
                 return SiriDecision(
                     moveIndex: reply.content.cellIndex,
