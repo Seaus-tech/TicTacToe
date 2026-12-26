@@ -8,19 +8,26 @@ public enum LiquidGlassMode: String, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
-    /// Only includes "Apple Liquid Glass" on OS 26.0+.
+    /// Lists modes supported on the current OS/platform.
     public static var availableModes: [LiquidGlassMode] {
+        #if os(watchOS)
+        // watchOS supports native Apple Liquid Glass on OS 26+, but not custom Metal .layerEffect shaders.
+        return GlassCapability.isNativeLiquidGlassAvailable ? [.apple, .none] : [.none]
+        #else
         if GlassCapability.isNativeLiquidGlassAvailable {
             return [.apple, .backup, .none]
         } else {
             return [.backup, .none]
         }
+        #endif
     }
 
-    /// Resolves the active rendering mode, safely falling back to `.backup` on OS < 26.
+    /// Resolves the active rendering mode safely per platform and OS version.
     public var resolved: LiquidGlassMode {
         #if os(watchOS)
-        // The watch UI never invokes the SwiftUI/Metal glass shader; render flat.
+        if self == .apple && GlassCapability.isNativeLiquidGlassAvailable {
+            return .apple
+        }
         return .none
         #else
         if self == .apple && !GlassCapability.isNativeLiquidGlassAvailable {
@@ -33,15 +40,10 @@ public enum LiquidGlassMode: String, CaseIterable, Identifiable {
 
 public enum GlassCapability {
     public static var isNativeLiquidGlassAvailable: Bool {
-        #if os(watchOS)
-        // watchOS never ships the SwiftUI glass shader path in this project.
-        return false
-        #else
-        if #available(macOS 26.0, iOS 26.0, tvOS 26.0, visionOS 26.0, *) {
+        if #available(macOS 26.0, iOS 26.0, tvOS 26.0, visionOS 26.0, watchOS 26.0, *) {
             return true
         }
         return false
-        #endif
     }
 }
 
@@ -92,7 +94,6 @@ public struct LiquidGlassCardModifier: ViewModifier {
 
         case .backup:
             #if os(watchOS)
-            // watchOS has no layerEffect/ShaderLibrary surface — flat glass.
             content
                 .background(.ultraThinMaterial, in: shape)
                 .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
@@ -129,7 +130,7 @@ public struct LiquidGlassCardModifier: ViewModifier {
                     }
                     .clipShape(shape)
                 }
-                .shadow(color: .black.opacity(0.28), radius: 16, x: 0, y: 8)
+                .shadow(color: .black.opacity(0.12), radius: 10, x: 0, y: 4)
             #endif
         }
     }
@@ -198,7 +199,6 @@ public struct LiquidGlassButtonModifier: ViewModifier {
 
         case .backup:
             #if os(watchOS)
-            // watchOS has no layerEffect/ShaderLibrary surface — flat button.
             content
                 .buttonStyle(.plain)
                 .fontWeight(.semibold)
@@ -245,7 +245,7 @@ public struct LiquidGlassButtonModifier: ViewModifier {
                     }
                     .clipShape(shape)
                 }
-                .shadow(color: .black.opacity(0.22), radius: 10, x: 0, y: 5)
+                .shadow(color: .black.opacity(0.10), radius: 8, x: 0, y: 4)
             #endif
         }
     }
@@ -286,113 +286,99 @@ public extension View {
         in shape: S,
         tint: Color? = nil,
         interactive: Bool = false
-    ) -> some View {
+        ) -> some View {
         modifier(
-            AppleBoardGlassModifier(
-                enabled: enabled,
-                shape: shape,
-                tint: tint,
-                interactive: interactive
-            )
+        AppleBoardGlassModifier(
+        enabled: enabled,
+        shape: shape,
+        tint: tint,
+        interactive: interactive
         )
-    }
-}
-
-private struct AppleBoardGlassModifier<S: InsettableShape>: ViewModifier {
-    @AppStorage("liquidGlassMode") private var storedModeRaw = LiquidGlassMode.apple.rawValue
-
-    let enabled: Bool
-    let shape: S
-    let tint: Color?
-    let interactive: Bool
-
-    private var activeMode: LiquidGlassMode {
+        )
+        }
+        }
+        private struct AppleBoardGlassModifier<S: InsettableShape>: ViewModifier {
+        @AppStorage("liquidGlassMode") private var storedModeRaw = LiquidGlassMode.apple.rawValue
+        let enabled: Bool
+        let shape: S
+        let tint: Color?
+        let interactive: Bool
+        private var activeMode: LiquidGlassMode {
         if !enabled { return .none }
         return (LiquidGlassMode(rawValue: storedModeRaw) ?? .apple).resolved
-    }
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
+        }
+        @ViewBuilder
+        func body(content: Content) -> some View {
         switch activeMode {
         case .none:
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
-
+        content
+        .background(.ultraThinMaterial, in: shape)
+        .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
         case .apple:
-            #if os(visionOS)
-            if let tint {
-                content
-                    .glassBackgroundEffect(in: shape)
-                    .overlay(shape.fill(tint.opacity(0.18)))
-            } else {
-                content.glassBackgroundEffect(in: shape)
-            }
-            #elseif os(watchOS)
-            // watchOS never resolves to the native glass path; flat fallback.
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
-            #else
-            if #available(macOS 26.0, iOS 26.0, tvOS 26.0, *) {
-                if let tint, interactive {
-                    content.glassEffect(.regular.tint(tint.opacity(0.25)).interactive(), in: shape)
-                } else if let tint {
-                    content.glassEffect(.regular.tint(tint.opacity(0.25)), in: shape)
-                } else if interactive {
-                    content.glassEffect(.regular.interactive(), in: shape)
-                } else {
-                    content.glassEffect(.regular, in: shape)
-                }
-            } else {
-                content
-                    .background(.ultraThinMaterial, in: shape)
-                    .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
-            }
-            #endif
-
-        case .backup:
-            #if os(watchOS)
-            // watchOS has no layerEffect/ShaderLibrary surface — flat glass.
-            content
-                .background(.ultraThinMaterial, in: shape)
-                .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
-            #else
-            content
-                .background {
-                    GeometryReader { proxy in
-                        ZStack {
-                            Rectangle()
-                                .fill(.ultraThinMaterial)
-
-                            if let tint {
-                                tint.opacity(0.20)
-                            }
-
-                            LinearGradient(
-                                colors: [
-                                    .white.opacity(0.12),
-                                    .clear,
-                                    .white.opacity(0.06)
-                                ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        }
-                        .layerEffect(
-                            ShaderLibrary.realLiquidGlassRegion(
-                                .float4(0, 0, proxy.size.width, proxy.size.height),
-                                .float(18),
-                                .float(1.52),
-                                .float(18),
-                                .float(0.03)
-                            ),
-                            maxSampleOffset: CGSize(width: 45, height: 45)
-                        )
-                    }
-                    .clipShape(shape)
-                }
-            #endif
+        #if os(visionOS)
+        if let tint {
+        content
+        .glassBackgroundEffect(in: shape)
+        .overlay(shape.fill(tint.opacity(0.18)))
+        } else {
+        content.glassBackgroundEffect(in: shape)
         }
-    }
-}
+        #else
+        if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+        if let tint, interactive {
+        content.glassEffect(.regular.tint(tint.opacity(0.25)).interactive(), in: shape)
+        } else if let tint {
+        content.glassEffect(.regular.tint(tint.opacity(0.25)), in: shape)
+        } else if interactive {
+        content.glassEffect(.regular.interactive(), in: shape)
+        } else {
+        content.glassEffect(.regular, in: shape)
+        }
+        } else {
+        content
+        .background(.ultraThinMaterial, in: shape)
+        .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
+        }
+        #endif
+        case .backup:
+        #if os(watchOS)
+        content
+        .background(.ultraThinMaterial, in: shape)
+        .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
+        #else
+        content
+        .background {
+        GeometryReader { proxy in
+        ZStack {
+        Rectangle()
+        .fill(.ultraThinMaterial)
+        if let tint {
+        tint.opacity(0.20)
+        }
+        LinearGradient(
+        colors: [
+        .white.opacity(0.12),
+        .clear,
+        .white.opacity(0.06)
+        ],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+        )
+        }
+        .layerEffect(
+        ShaderLibrary.realLiquidGlassRegion(
+        .float4(0, 0, proxy.size.width, proxy.size.height),
+        .float(18),
+        .float(1.52),
+        .float(18),
+        .float(0.03)
+        ),
+        maxSampleOffset: CGSize(width: 45, height: 45)
+        )
+        }
+        .clipShape(shape)
+        }
+        #endif
+        }
+        }
+        }

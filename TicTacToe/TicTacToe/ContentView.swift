@@ -40,6 +40,7 @@ struct ContentView: View {
     @AppStorage("lastTrackedVersion") private var lastTrackedVersion = ""
     @AppStorage("hasSeenHowToPlay") private var hasSeenHowToPlay = false
     @AppStorage("useLiquidGlass") private var useLiquidGlass = true
+    @AppStorage("liquidGlassMode") private var storedGlassModeRaw = LiquidGlassMode.apple.rawValue
     @AppStorage("selectedPieceSkin") private var selectedPieceSkinRaw = PieceSkin.classic.rawValue
     @AppStorage("selectedNeonPalette") private var selectedNeonPaletteRaw = NeonPalette.crimsonCobalt.rawValue
 
@@ -85,10 +86,23 @@ struct ContentView: View {
                     }
 
                     Menu {
-                        Picker("Appearance", selection: $appearance) {
-                            Text("System").tag(0)
-                            Text("Light").tag(1)
-                            Text("Dark").tag(2)
+                        Menu("Appearance") {
+                            Picker("Theme", selection: $appearance) {
+                                Text("System").tag(0)
+                                Text("Light").tag(1)
+                                Text("Dark").tag(2)
+                            }
+                            .pickerStyle(.inline)
+
+                            Divider()
+                            Menu("Liquid Glass") {
+                                Picker("Liquid Glass", selection: $storedGlassModeRaw) {
+                                    ForEach(LiquidGlassMode.availableModes) { mode in
+                                        Text(mode.rawValue).tag(mode.rawValue)
+                                    }
+                                }
+                                .pickerStyle(.inline)
+                            }
                         }
                         Divider()
                         Button("Interactive Tutorial") { showTutorial = true }
@@ -154,6 +168,9 @@ struct ContentView: View {
         .onAppear {
             setupGame()
             applyPendingDeepLink()
+        }
+        .onChange(of: storedGlassModeRaw) { _, newRaw in
+            useLiquidGlass = (LiquidGlassMode(rawValue: newRaw)?.resolved != .none)
         }
         .onChange(of: selectedGameMode) { _, newMode in
             game.activeGameMode = newMode
@@ -717,124 +734,109 @@ replayStep = nil
 }
 }
 private var chaosPowerUpBar: some View {
-let energy = game.chaosState.energy(for: game.currentToken)
-return VStack(spacing: 6) {
-HStack(spacing: 8) {
-Label("CHAOS ENERGY: " + String(energy) + "/6", systemImage: "bolt.fill")
-.font(.caption2.weight(.heavy))
-.foregroundStyle(.yellow)
-ForEach(ChaosPowerUp.allCases) { p in
-let isArmed = game.chaosState.armedPowerUp == p
-let canAfford = energy >= p.cost
-Button {
-game.armPowerUp(p)
-} label: {
-HStack(spacing: 4) {
-Image(systemName: p.symbol)
-Text(p.rawValue + " (" + String(p.cost) + ")")
+    let energy = game.chaosState.energy(for: game.currentToken)
+    return VStack(alignment: .leading, spacing: 8) {
+        HStack {
+            Label("CHAOS ENERGY: \(energy)/6", systemImage: "bolt.fill")
+                .font(.caption2.weight(.heavy))
+                .foregroundStyle(.yellow)
+                .fixedSize(horizontal: true, vertical: false)
+            Spacer()
+        }
+
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(ChaosPowerUp.allCases) { p in
+                    let isArmed = game.chaosState.armedPowerUp == p
+                    let canAfford = energy >= p.cost
+                    Button {
+                        game.armPowerUp(p)
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: p.symbol)
+                            Text("\(p.rawValue) (\(p.cost))")
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                        }
+                        .font(.caption2.weight(.bold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(isArmed ? Color.yellow.opacity(0.30) : Color.primary.opacity(0.08), in: Capsule())
+                        .overlay(Capsule().strokeBorder(isArmed ? Color.yellow : Color.clear, lineWidth: 1.5))
+                        .scaleEffect(isArmed ? 1.05 : 1.0)
+                        .animation(GameAnimations.powerUpArm, value: isArmed)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canAfford)
+                }
+            }
+        }
+
+        if let armed = game.chaosState.armedPowerUp {
+            Text("Tap a tile to unleash \(armed.rawValue): \(armed.description)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+        }
+    }
+    .animation(GameAnimations.powerUpArm, value: game.chaosState.armedPowerUp)
+    .padding(.horizontal, 14)
+    .padding(.vertical, 10)
+    .liquidGlassStyle(cornerRadius: 16)
 }
-.font(.caption2.weight(.bold))
-.padding(.horizontal, 10)
-.padding(.vertical, 6)
-.background(isArmed ? Color.yellow.opacity(0.30) : Color.primary.opacity(0.08), in: Capsule())
-.overlay(Capsule().strokeBorder(isArmed ? Color.yellow : Color.clear, lineWidth: 1.5))
-}
-.buttonStyle(.plain)
-.disabled(!canAfford)
-}
-}
-if let armed = game.chaosState.armedPowerUp {
-Text("Tap a tile to unleash " + armed.rawValue + ": " + armed.description)
-.font(.caption2)
-.foregroundStyle(.secondary)
-}
-}
-.padding(.horizontal, 14)
-.padding(.vertical, 8)
-.liquidGlassStyle(cornerRadius: 16)
-}
+
 private var quickControlBar: some View {
-let dim = String(selectedBoardSize.dimension)
-let gridText = dim + "×" + dim
-return HStack(spacing: 10) {
-if activeMode != .online {
-Menu {
-Button {
-activeMode = .bot
-} label: {
-Label("Play Bot", systemImage: activeMode == .bot ? "checkmark" : "cpu")
+    let difficultyNames: [(Int, String)] = [
+        (1, "Easy"),
+        (2, "Normal"),
+        (3, "Medium"),
+        (4, "Hard"),
+        (5, "Super Hard")
+    ]
+    let currentDiffName = difficultyNames.first(where: { $0.0 == game.botLevel })?.1 ?? "Normal"
+
+    return HStack(spacing: 10) {
+        if activeMode != .online {
+            Menu {
+                Menu {
+                    ForEach(difficultyNames, id: \.0) { level, name in
+                        Button {
+                            game.botLevel = level
+                            activeMode = .bot
+                        } label: {
+                            if activeMode == .bot && game.botLevel == level {
+                                Label(name, systemImage: "checkmark")
+                            } else {
+                                Text(name)
+                            }
+                        }
+                    }
+                } label: {
+                    Label("Bot", systemImage: activeMode == .bot ? "checkmark" : "cpu")
+                }
+
+                Button {
+                    activeMode = .localPassAndPlay
+                } label: {
+                    Label("2P Local", systemImage: activeMode == .localPassAndPlay ? "checkmark" : "person.2")
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: activeMode == .bot ? "cpu" : "person.2")
+                    Text(activeMode == .bot ? "Bot · \(currentDiffName)" : "2P Local")
+                    Image(systemName: "chevron.down")
+                        .font(.caption2)
+                }
+                .font(.caption.weight(.bold))
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .liquidGlassStyle(cornerRadius: 999)
+            }
+            .buttonStyle(.plain)
+        }
+    }
 }
-Button {
-activeMode = .localPassAndPlay
-} label: {
-Label("Two Players", systemImage: activeMode == .localPassAndPlay ? "checkmark" : "person.2")
-}
-} label: {
-HStack(spacing: 5) {
-Image(systemName: activeMode == .bot ? "cpu" : "person.2")
-Text(activeMode == .bot ? "Bot" : "2P")
-Image(systemName: "chevron.down")
-.font(.caption2)
-}
-.font(.caption.weight(.bold))
-.padding(.horizontal, 12)
-.padding(.vertical, 7)
-.liquidGlassStyle(cornerRadius: 999)
-}
-.buttonStyle(.plain)
-}
-Menu {
-ForEach(BoardSize.allCases) { size in
-Button {
-selectedBoardSize = size
-} label: {
-if selectedBoardSize == size {
-Label(size.subtitle, systemImage: "checkmark")
-} else {
-Text(size.subtitle)
-}
-}
-}
-} label: {
-HStack(spacing: 5) {
-Image(systemName: "square.grid.3x3")
-Text(gridText)
-Image(systemName: "chevron.down")
-.font(.caption2)
-}
-.font(.caption.weight(.bold))
-.padding(.horizontal, 12)
-.padding(.vertical, 7)
-.liquidGlassStyle(cornerRadius: 999)
-}
-.buttonStyle(.plain)
-Menu {
-ForEach(GameMode.allCases) { mode in
-Button {
-selectedGameMode = mode
-} label: {
-if selectedGameMode == mode {
-Label(mode.rawValue, systemImage: "checkmark")
-} else {
-Text(mode.rawValue)
-}
-}
-}
-} label: {
-HStack(spacing: 5) {
-Image(systemName: "sparkles")
-Text(selectedGameMode.rawValue)
-Image(systemName: "chevron.down")
-.font(.caption2)
-}
-.font(.caption.weight(.bold))
-.padding(.horizontal, 12)
-.padding(.vertical, 7)
-.liquidGlassStyle(cornerRadius: 999)
-}
-.buttonStyle(.plain)
-}
-}
+
 private func replayControls(step: Int, moveCount: Int) -> some View {
 VStack(spacing: 12) {
 HStack {
@@ -2233,6 +2235,12 @@ private struct WatchPlayTab: View {
         let isWinning = game.winningLine?.contains(idx) == true
         let isShielded = game.chaosState.shieldedCells.contains(idx)
         let isBotThinking = !game.isGameOver && game.currentToken == game.botPiece
+        let cellShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let activeTint: Color? = {
+            if isWinning, !token.isEmpty { return token == "X" ? palette.xColor : palette.oColor }
+            if isShielded { return .cyan }
+            return nil
+        }()
         let borderColor: Color = {
             if isWinning, !token.isEmpty { return token == "X" ? palette.xColor : palette.oColor }
             if isShielded { return .cyan.opacity(0.8) }
@@ -2242,10 +2250,14 @@ private struct WatchPlayTab: View {
             game.humanTapped(idx)
         } label: {
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                Color.clear
+                    .appleBoardGlass(
+                        in: cellShape,
+                        tint: activeTint,
+                        interactive: !game.isGameOver && !isBotThinking
+                    )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        cellShape
                             .strokeBorder(borderColor, lineWidth: isWinning || isShielded ? 2 : 1)
                     )
 
@@ -2453,11 +2465,16 @@ private struct WatchDailyPuzzleView: View {
                 SoundAndHaptics.shared.playDrawTone()
             }
         } label: {
+            let cellShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
             ZStack {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(.ultraThinMaterial)
+                Color.clear
+                    .appleBoardGlass(
+                        in: cellShape,
+                        tint: isWinningMove ? .green : nil,
+                        interactive: token.isEmpty && !isSolved
+                    )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        cellShape
                             .strokeBorder(isWinningMove ? Color.green : Color.primary.opacity(0.15), lineWidth: isWinningMove ? 2 : 1)
                     )
                 if !token.isEmpty {

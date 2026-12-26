@@ -165,7 +165,6 @@ final class GameViewModel: ObservableObject {
                 board = mutableBoard
                 replayBoards.append(board)
                 SoundAndHaptics.shared.playPowerUpTriggered()
-                // For Freeze/Ghost the turn still ends normally (no board win possible from them alone)
                 evaluateBoardStateAfterMutation(actorToken: currentToken)
                 if !isGameOver && matchMode == .bot && currentToken == botPiece {
                     scheduleBotTurn()
@@ -289,35 +288,30 @@ final class GameViewModel: ObservableObject {
             let maxActivePieces = max(6, n * 2)
             let tokenMoves = moveHistory.filter { board[$0] == token && !chaosState.shieldedCells.contains($0) }
             if tokenMoves.count >= maxActivePieces, let oldest = tokenMoves.first {
-                board[oldest] = ""
+            board[oldest] = ""
             }
-        }
-
-        if isChaosMode {
+            }
+            if isChaosMode {
             chaosState.awardTurnEnergy(for: token)
-        }
-
-        moveHistory.append(index)
-        replayBoards.append(board)
-
-        evaluateBoardStateAfterMutation(actorToken: token)
-    }
-
-    private func evaluateBoardStateAfterMutation(actorToken: String) {
-        if let line = checkWinningLine(for: actorToken) {
+            }
+            moveHistory.append(index)
+            replayBoards.append(board)
+            evaluateBoardStateAfterMutation(actorToken: token)
+            }
+            private func evaluateBoardStateAfterMutation(actorToken: String) {
+            if let line = checkWinningLine(for: actorToken) {
             winningLine = line
             if activeGameMode == .inverse {
-                winner = actorToken == "X" ? "O" : "X"
+            winner = actorToken == "X" ? "O" : "X"
             } else {
-                winner = actorToken
+            winner = actorToken
             }
             recordOutcome(winnerToken: winner)
             updatePrediction()
             blitzClock.stop()
             return
-        }
-
-        if !board.contains("") {
+            }
+            if !board.contains("") {
             isDraw = true
             drawCount += 1
             winStreak = 0
@@ -329,207 +323,168 @@ final class GameViewModel: ObservableObject {
             updatePrediction()
             blitzClock.stop()
             return
-        }
-
-        currentToken = actorToken == "X" ? "O" : "X"
-        updatePrediction()
-        blitzClock.startTurn()
-    }
-private func recordOutcome(winnerToken: String?) {
-guard let winnerToken else { return }
-if winnerToken == "X" {
-scoreX += 1
-} else {
-scoreO += 1
-}
-if matchMode == .bot || matchMode == .online {
-let didHumanWin = (winnerToken == humanPiece)
-if didHumanWin {
-winStreak += 1
-sharedDefaults.set(winStreak, forKey: "winStreak")
-WidgetCenter.shared.reloadTimelines(ofKind: "WinStreakWidget")
-SoundAndHaptics.shared.playWinFanfare()
-onlineManager?.submitScore(winStreak)
-if let bossID = activeBossID {
-var defeated = Set(defeatedBossRaw.split(separator: ",").compactMap { Int($0) })
-defeated.insert(bossID)
-defeatedBossRaw = defeated.map(String.init).joined(separator: ",")
-WidgetCenter.shared.reloadTimelines(ofKind: "BossCampaignWidget")
-}
-} else {
-winStreak = 0
-sharedDefaults.set(0, forKey: "winStreak")
-WidgetCenter.shared.reloadTimelines(ofKind: "WinStreakWidget")
-SoundAndHaptics.shared.playDrawTone()
-}
-onlineManager?.reportMatchAchievements(
-didWin: didHumanWin,
-botLevel: botLevel,
-boardDimension: boardSize.dimension,
-winStreak: winStreak,
-isOnline: matchMode == .online
-)
-// Record Glicko-lite result and submit peak rating to Game Center
-let glickoResult: GlickoResult = didHumanWin ? .win : .loss
-ratingStore.record(result: glickoResult, size: boardSize, mode: activeGameMode)
-let peakRating = Int(ratingStore.highestRating.r.rounded())
-onlineManager?.submitRating(peakRating)
-} else {
-SoundAndHaptics.shared.playWinFanfare()
-let humanWonLocal = (winnerToken == "X")
-ratingStore.record(result: humanWonLocal ? .win : .loss, size: boardSize, mode: activeGameMode)
-}
-// Offer rematch after every game ends
-rematchQueue.offer()
-}
-    private func scheduleBotTurn() {
-        botTask?.cancel()
-        let boardSnapshot = board
-        let sizeSnapshot = boardSize
-        let modeSnapshot = activeGameMode
-        let botToken = botPiece
-        let humanToken = humanPiece
-        let level = botLevel
-        let chaosEnabled = isChaosMode
-        let chaosSnapshot = chaosState
-
-        botTask = Task { [weak self] in
+            }
+            currentToken = actorToken == "X" ? "O" : "X"
+            updatePrediction()
+            blitzClock.startTurn()
+            }
+            private func recordOutcome(winnerToken: String?) {
+            guard let winnerToken else { return }
+            if winnerToken == "X" {
+            scoreX += 1
+            } else {
+            scoreO += 1
+            }
+            if matchMode == .bot || matchMode == .online {
+            let didHumanWin = (winnerToken == humanPiece)
+            if didHumanWin {
+            winStreak += 1
+            sharedDefaults.set(winStreak, forKey: "winStreak")
+            WidgetCenter.shared.reloadTimelines(ofKind: "WinStreakWidget")
+            SoundAndHaptics.shared.playWinFanfare()
+            onlineManager?.submitScore(winStreak)
+            if let bossID = activeBossID {
+            var defeated = Set(defeatedBossRaw.split(separator: ",").compactMap { Int($0) })
+            defeated.insert(bossID)
+            defeatedBossRaw = defeated.map(String.init).joined(separator: ",")
+            WidgetCenter.shared.reloadTimelines(ofKind: "BossCampaignWidget")
+            }
+            } else {
+            winStreak = 0
+            sharedDefaults.set(0, forKey: "winStreak")
+            WidgetCenter.shared.reloadTimelines(ofKind: "WinStreakWidget")
+            SoundAndHaptics.shared.playDrawTone()
+            }
+            onlineManager?.reportMatchAchievements(
+            didWin: didHumanWin,
+            botLevel: botLevel,
+            boardDimension: boardSize.dimension,
+            winStreak: winStreak,
+            isOnline: matchMode == .online
+            )
+            // Record Glicko-lite result and submit peak rating to Game Center
+            let glickoResult: GlickoResult = didHumanWin ? .win : .loss
+            ratingStore.record(result: glickoResult, size: boardSize, mode: activeGameMode)
+            let peakRating = Int(ratingStore.highestRating.r.rounded())
+            onlineManager?.submitRating(peakRating)
+            } else {
+            SoundAndHaptics.shared.playWinFanfare()
+            let humanWonLocal = (winnerToken == "X")
+            ratingStore.record(result: humanWonLocal ? .win : .loss, size: boardSize, mode: activeGameMode)
+            }
+            // Offer rematch after every game ends
+            rematchQueue.offer()
+            }
+            private func scheduleBotTurn() {
+            botTask?.cancel()
+            let boardSnapshot = board
+            let sizeSnapshot = boardSize
+            let modeSnapshot = activeGameMode
+            let botToken = botPiece
+            let humanToken = humanPiece
+            let level = botLevel
+            let chaosEnabled = isChaosMode
+            let chaosSnapshot = chaosState
+            botTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(380))
             guard !Task.isCancelled, let self else { return }
-
-            // 1. Check if the bot should trigger Swap or 2x2 Bomb before placing a piece
+            // 1. Check if the bot should trigger a Chaos Power-Up as its turn action
             if chaosEnabled,
-               let action = ChaosBotPlanner.preMovePowerUp(
-                   board: boardSnapshot,
-                   state: chaosSnapshot,
-                   size: sizeSnapshot,
-                   gameMode: modeSnapshot,
-                   botPiece: botToken,
-                   humanPiece: humanToken,
-                   level: level
-               ) {
-                var mutableBoard = self.board
-                if self.chaosState.apply(
-                    action.powerUp,
-                    at: action.targetIndex,
-                    board: &mutableBoard,
-                    dimension: sizeSnapshot.dimension,
-                    currentToken: botToken
-                ) {
-                    self.board = mutableBoard
-                    self.replayBoards.append(self.board)
-                    SoundAndHaptics.shared.playPowerUpTriggered()
-                    self.evaluateBoardStateAfterMutation(actorToken: botToken)
-                    return
-                }
+            let action = ChaosBotPlanner.preMovePowerUp(
+            board: boardSnapshot,
+            state: chaosSnapshot,
+            size: sizeSnapshot,
+            gameMode: modeSnapshot,
+            botPiece: botToken,
+            humanPiece: humanToken,
+            level: level
+            ) {
+            var mutableBoard = self.board
+            if self.chaosState.apply(
+            action.powerUp,
+            at: action.targetIndex,
+            board: &mutableBoard,
+            dimension: sizeSnapshot.dimension,
+            currentToken: botToken
+            ) {
+            self.board = mutableBoard
+            self.replayBoards.append(self.board)
+            SoundAndHaptics.shared.playPowerUpTriggered()
+            self.evaluateBoardStateAfterMutation(actorToken: botToken)
+            return
             }
-
-            // 2. Standard AI move selection
+            }
+            // 2. Standard AI move selection (single action per turn — no bonus post-move shield)
             let move = await Task.detached(priority: .userInitiated) {
-                await AILogic.chooseMove(
-                    board: boardSnapshot,
-                    size: sizeSnapshot,
-                    botPiece: botToken,
-                    humanPiece: humanToken,
-                    level: level,
-                    mode: modeSnapshot
-                )
+            await AILogic.chooseMove(
+            board: boardSnapshot,
+            size: sizeSnapshot,
+            botPiece: botToken,
+            humanPiece: humanToken,
+            level: level,
+            mode: modeSnapshot
+            )
             }.value
             guard !Task.isCancelled else { return }
-
             if let move, let resolved = self.resolvedTargetIndex(for: move) {
-                let boardBefore = self.board
-                self.place(token: botToken, at: resolved)
-
-                // 3. If the bot just blocked your 2-in-a-row in Chaos Mode, Shield that square so you can't Swap it!
-                if chaosEnabled,
-                   !self.isGameOver,
-                   ChaosBotPlanner.shouldShieldPlacedCell(
-                       placedIndex: resolved,
-                       boardBeforeMove: boardBefore,
-                       stateAfterMove: self.chaosState,
-                       size: sizeSnapshot,
-                       gameMode: modeSnapshot,
-                       botPiece: botToken,
-                       humanPiece: humanToken,
-                       level: level
-                   ) {
-                    try? await Task.sleep(for: .milliseconds(220))
-                    guard !Task.isCancelled else { return }
-                    var mutableBoard = self.board
-                    if self.chaosState.apply(
-                        .shield,
-                        at: resolved,
-                        board: &mutableBoard,
-                        dimension: sizeSnapshot.dimension,
-                        currentToken: botToken
-                    ) {
-                        SoundAndHaptics.shared.playPowerUpTriggered()
-                    }
-                }
+            self.place(token: botToken, at: resolved)
             }
-        }
-
-    }
-private func checkWinningLine(for token: String) -> [Int]? {
-let n = boardSize.dimension
-let target = boardSize.winLength
-let directions = [(0, 1), (1, 0), (1, 1), (1, -1)]
-for r in 0..<n {
-for c in 0..<n {
-guard board[r * n + c] == token else { continue }
-for (dr, dc) in directions {
-var line: [Int] = []
-for step in 0..<target {
-let nr = r + dr * step
-let nc = c + dc * step
-guard nr >= 0, nr < n, nc >= 0, nc < n else { break }
-let idx = nr * n + nc
-guard board[idx] == token else { break }
-line.append(idx)
-}
-if line.count == target {
-return line
-}
-}
-}
-}
-return nil
-}
-
-    // ----------------------------------------------------------------
-    // MARK: - Recall power-up
-    // ----------------------------------------------------------------
-
-    /// Removes the acting player's most recently placed piece from the board
-    /// and keeps the turn with that player so they can place again freely.
-    private func applyRecall() {
-        guard isChaosMode else { return }
-        // Find the last move belonging to the current token
-        let lastOwnMove = moveHistory.last(where: { board[$0] == currentToken })
-        guard let recallIndex = lastOwnMove else {
+            }
+            }
+            private func checkWinningLine(for token: String) -> [Int]? {
+            let n = boardSize.dimension
+            let target = boardSize.winLength
+            let directions = [(0, 1), (1, 0), (1, 1), (1, -1)]
+            for r in 0..<n {
+            for c in 0..<n {
+            guard board[r * n + c] == token else { continue }
+            for (dr, dc) in directions {
+            var line: [Int] = []
+            for step in 0..<target {
+            let nr = r + dr * step
+            let nc = c + dc * step
+            guard nr >= 0, nr < n, nc >= 0, nc < n else { break }
+            let idx = nr * n + nc
+            guard board[idx] == token else { break }
+            line.append(idx)
+            }
+            if line.count == target {
+            return line
+            }
+            }
+            }
+            }
+            return nil
+            }
+            // ----------------------------------------------------------------
+            // MARK: - Recall power-up
+            // ----------------------------------------------------------------
+            /// Removes the acting player's most recently placed piece from the board
+            /// and keeps the turn with that player so they can place again freely.
+            private func applyRecall() {
+            guard isChaosMode else { return }
+            // Find the last move belonging to the current token
+            let lastOwnMove = moveHistory.last(where: { board[$0] == currentToken })
+            guard let recallIndex = lastOwnMove else {
             chaosState.armedPowerUp = nil
             return
-        }
-
-        // Deduct cost and disarm
-        let energy = chaosState.energy(for: currentToken)
-        guard energy >= ChaosPowerUp.recall.cost else {
+            }
+            // Deduct cost and disarm
+            let energy = chaosState.energy(for: currentToken)
+            guard energy >= ChaosPowerUp.recall.cost else {
             chaosState.armedPowerUp = nil
             return
-        }
-        chaosState.spend(.recall, for: currentToken)
-
-        // Remove the piece
-        board[recallIndex] = ""
-        if let pos = moveHistory.lastIndex(of: recallIndex) {
+            }
+            chaosState.spend(.recall, for: currentToken)
+            // Remove the piece
+            board[recallIndex] = ""
+            if let pos = moveHistory.lastIndex(of: recallIndex) {
             moveHistory.remove(at: pos)
-        }
-        if replayBoards.count > 1 { replayBoards.removeLast() }
-        replayBoards.append(board)
-        SoundAndHaptics.shared.playPowerUpTriggered()
-
-        // Turn stays with currentToken — no token flip, no bot schedule
-        updatePrediction()
-    }
-}
+            }
+            if replayBoards.count > 1 { replayBoards.removeLast() }
+            replayBoards.append(board)
+            SoundAndHaptics.shared.playPowerUpTriggered()
+            // Turn stays with currentToken — no token flip, no bot schedule
+            updatePrediction()
+            }
+            }
