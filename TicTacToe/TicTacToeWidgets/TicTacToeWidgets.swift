@@ -149,7 +149,11 @@ struct WinStreakWidget: Widget {
         }
         .configurationDisplayName("Win Streak")
         .description("Your current consecutive-win count in NEO-GRID.")
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+        #else
         .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -200,7 +204,12 @@ struct DailyPuzzleWidgetView: View {
                 .font(family == .systemSmall ? .title2 : .largeTitle)
                 .foregroundStyle(.orange)
 
-            if family != .systemSmall {
+            #if os(iOS)
+        let showTitle = (family != .accessoryCircular)
+        #else
+        let showTitle = true
+        #endif
+        if showTitle {
                 Text(statusText)
                     .font(family == .systemSmall ? .caption2 : .subheadline)
                     .fontWeight(.bold)
@@ -241,7 +250,11 @@ struct DailyPuzzleWidget: Widget {
         }
         .configurationDisplayName("Daily Puzzle")
         .description("Today's solve status and your daily puzzle streak.")
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+        #else
         .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
@@ -294,7 +307,12 @@ struct BossCampaignWidgetView: View {
                 .foregroundStyle(.primary)
                 .contentTransition(.numericText())
 
-            if family != .systemSmall {
+            #if os(iOS)
+        let showTitle = (family != .accessoryCircular)
+        #else
+        let showTitle = true
+        #endif
+        if showTitle {
                 // Progress bar
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
@@ -327,15 +345,19 @@ struct BossCampaignWidget: Widget {
         }
         .configurationDisplayName("Boss Campaign")
         .description("Your Grid Masters boss campaign progress.")
+        #if os(iOS)
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
+        #else
         .supportedFamilies([.systemSmall, .systemMedium])
+        #endif
     }
 }
 
 // ============================================================================
-// MARK: - Widget Bundle (declared in TicTacToeWidgetsBundle.swift — no @main here)
+// MARK: - Widget Bundle (entry point for the Extension target)
 // ============================================================================
 
-struct NeoGridWidgetBundle: WidgetBundle {
+struct TicTacToeWidgetBundle: WidgetBundle {
     var body: some Widget {
         WinStreakWidget()
         DailyPuzzleWidget()

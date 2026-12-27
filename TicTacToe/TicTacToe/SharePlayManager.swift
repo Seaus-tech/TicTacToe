@@ -15,7 +15,7 @@ import GroupActivities
 // same GameViewModel hooks, so a FaceTime match behaves identically to a
 // Game Center match (board config sync, first-turn vote + hardware coin flip,
 // moves, rematch). Only the packet plumbing differs.
-struct SharePlayEvent: Codable, Equatable, Sendable {
+nonisolated struct SharePlayEvent: Codable, Equatable, Sendable {
     enum Kind: String, Codable {
         case move
         case reset
@@ -70,8 +70,10 @@ final class SharePlayCoordinator: NSObject, ObservableObject {
             case .activationPreferred:
                 _ = try await activity.activate()
             case .activationDisabled:
-                print("SharePlay activation disabled (no call in progress)")
-            default:
+                print("SharePlay activation disabled")
+            case .cancelled:
+                break
+            @unknown default:
                 break
             }
         } catch {
@@ -233,7 +235,7 @@ final class SharePlayCoordinator: NSObject, ObservableObject {
 
 /// The GroupActivity that advertises a NEO-GRID FaceTime match in the
 /// SharePlay sheet and the FaceTime interstitial.
-struct NeoGridSharePlayActivity: GroupActivity, Sendable {
+nonisolated struct NeoGridSharePlayActivity: GroupActivity {
     var metadata: GroupActivityMetadata {
         var info = GroupActivityMetadata()
         info.title = "NEO-GRID Match"

@@ -191,7 +191,7 @@ struct DailyPuzzleView: View {
 
                 let cols = Array(repeating: GridItem(.flexible(), spacing: 10), count: 3)
                 LazyVGrid(columns: cols, spacing: 10) {
-                    ForEach(0..<9) { idx in
+                    ForEach(0..<9, id: \.self) { idx in
                         let token = board.indices.contains(idx) ? board[idx] : ""
                         Button {
                             handleTap(idx)
