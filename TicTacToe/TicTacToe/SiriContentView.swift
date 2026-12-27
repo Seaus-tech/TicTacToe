@@ -398,7 +398,7 @@ struct CheckStreaksIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let defaults = UserDefaults.standard
+        let defaults = UserDefaults(suiteName: "group.com.SeausTech.TicTacToe") ?? .standard
         let winStreak = defaults.integer(forKey: "winStreak")
         let dailyPuzzleStreak = defaults.integer(forKey: "dailyPuzzleStreak")
 
@@ -406,7 +406,7 @@ struct CheckStreaksIntent: AppIntent {
         let puzzleStreakText = dailyPuzzleStreak == 1 ? "1-day puzzle streak" : String(dailyPuzzleStreak) + "-day puzzle streak"
 
         return .result(
-            dialog: "You’re on " + winStreakText + ", with a " + puzzleStreakText + ". Keep the run going!"
+            dialog: IntentDialog(stringLiteral: "You’re on \(winStreakText), with a \(puzzleStreakText). Keep the run going!")
         )
     }
 }
