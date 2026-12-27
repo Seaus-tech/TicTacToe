@@ -236,7 +236,8 @@ struct ContentView: View {
                     gameManager.startSharePlayMatch(
                         boardSizeRaw: selectedBoardSize.dimension,
                         gameModeRaw: selectedGameMode.rawValue)
-                }
+                },
+                onSelectDifficulty: setDifficulty
             )
         case .ultimate:
             UltimateTicTacToeView()
@@ -566,7 +567,9 @@ let palette: NeonPalette
 let onNewGame: () -> Void
 let onOnlinePlay: () -> Void
 let onSharePlay: () -> Void
+    let onSelectDifficulty: (Int) -> Void
 @State private var replayStep: Int?
+    @State private var showReplayAnalysis: Bool = true
 @State private var botCandidateIndex: Int?
 init(
 game: GameViewModel,
@@ -579,7 +582,8 @@ skin: PieceSkin,
 palette: NeonPalette,
 onNewGame: @escaping () -> Void,
 onOnlinePlay: @escaping () -> Void,
-onSharePlay: @escaping () -> Void = {}
+onSharePlay: @escaping () -> Void = {},
+        onSelectDifficulty: @escaping (Int) -> Void = { _ in }
 ) {
 self.game = game
 self.blitzClock = game.blitzClock
@@ -593,6 +597,7 @@ self.palette = palette
 self.onNewGame = onNewGame
 self.onOnlinePlay = onOnlinePlay
 self.onSharePlay = onSharePlay
+        self.onSelectDifficulty = onSelectDifficulty
 }
 static func maxBoardSide(forDimension dimension: Int) -> CGFloat {
 #if os(tvOS)
@@ -617,7 +622,25 @@ let moveCount = max(game.replayBoards.count - 1, 0)
 let isBotThinking = !isReviewing && !game.isGameOver && activeMode == .bot && game.currentToken == game.botPiece
 let maxBoardSide = Self.maxBoardSide(forDimension: game.boardSize.dimension)
 let opponentPiece = game.humanPiece == "X" ? "O" : "X"
-let tutorialMove = isReviewing ? nil : game.prediction.bestMove
+let replayAnalysis: (actingToken: String, actualIndex: Int?, prediction: BoardPrediction)? = {
+            guard let step = replayStep,
+                  showReplayAnalysis,
+                  step < max(game.replayBoards.count - 1, 0),
+                  game.replayBoards.indices.contains(step) else {
+                return nil
+            }
+            let actingToken = (step % 2 == 0) ? "X" : "O"
+            let actualIndex = game.moveHistory.indices.contains(step) ? game.moveHistory[step] : nil
+            let pred = PlacePrediction.analyze(
+                board: game.replayBoards[step],
+                boardSize: game.boardSize,
+                gameMode: game.activeGameMode,
+                currentToken: actingToken,
+                includeMoveHint: true
+            )
+            return (actingToken, actualIndex, pred)
+        }()
+        let tutorialMove = isReviewing ? replayAnalysis?.prediction.bestMove : game.prediction.bestMove
 let visibleSet: Set<Int>? = (game.isFogOfWar && !game.isGameOver && !isReviewing)
 ? ChaosArenaState.visibleIndices(board: displayedBoard, dimension: game.boardSize.dimension, viewerToken: game.humanPiece)
 : nil
@@ -711,7 +734,7 @@ shieldedCells: game.chaosState.shieldedCells,
 ghostCells: game.chaosState.ghostCells,
 visibleCells: visibleSet,
 isGravityDrop: game.activeGameMode == .gravityDrop,
-lastPlacedIndex: isReviewing ? nil : game.lastPlacedIndex,
+lastPlacedIndex: isReviewing ? ((replayStep ?? 0) > 0 && game.moveHistory.indices.contains((replayStep ?? 1) - 1) ? game.moveHistory[(replayStep ?? 1) - 1] : nil) : game.lastPlacedIndex,
 lastDropRows: game.lastDropRows,
 moveAnimationID: game.moveAnimationID,
 isGameOver: game.isGameOver || isReviewing,
@@ -737,7 +760,7 @@ try? await Task.sleep(for: .milliseconds(160))
 }
 }
 if let replayStep {
-replayControls(step: replayStep, moveCount: moveCount)
+replayControls(step: replayStep, moveCount: moveCount, analysis: replayAnalysis)
 .frame(maxWidth: 420)
 } else {
 actionControls
@@ -831,8 +854,8 @@ private var quickControlBar: some View {
                 Menu {
                     ForEach(difficultyNames, id: \.0) { level, name in
                         Button {
-                            game.botLevel = level
                             activeMode = .bot
+                            onSelectDifficulty(level)
                         } label: {
                             if activeMode == .bot && game.botLevel == level {
                                 Label(name, systemImage: "checkmark")
@@ -867,48 +890,102 @@ private var quickControlBar: some View {
     }
 }
 
-private func replayControls(step: Int, moveCount: Int) -> some View {
-VStack(spacing: 12) {
-HStack {
-Button {
-replayStep = max(0, step - 1)
-} label: {
-Label("Previous", systemImage: "chevron.left")
-}
-.disabled(step == 0)
-Spacer()
-Text("Move " + String(step) + " of " + String(moveCount))
-.font(.subheadline.weight(.semibold))
-.monospacedDigit()
-Spacer()
-Button {
-replayStep = min(moveCount, step + 1)
-} label: {
-Label("Next", systemImage: "chevron.right")
-}
-.disabled(step == moveCount)
-}
-#if !os(tvOS)
-// Slider has no tvOS counterpart — the Previous/Next buttons cover replay there.
-Slider(
-value: Binding(
-get: { Double(replayStep ?? 0) },
-set: { replayStep = Int($0.rounded()) }
-),
-in: 0...Double(max(moveCount, 1)),
-step: 1
-)
-.disabled(moveCount == 0)
-#endif
-Button("Done Reviewing") {
-replayStep = nil
-}
-.liquidGlassButtonStyle(isProminent: true)
-}
-.padding(16)
-.liquidGlassStyle(cornerRadius: 20)
-}
-private var actionControls: some View {
+private func replayControls(
+        step: Int,
+        moveCount: Int,
+        analysis: (actingToken: String, actualIndex: Int?, prediction: BoardPrediction)?
+    ) -> some View {
+        VStack(spacing: 12) {
+            HStack {
+                Button {
+                    replayStep = max(0, step - 1)
+                } label: {
+                    Label("Previous", systemImage: "chevron.left")
+                }
+                .disabled(step == 0)
+                Spacer()
+                Text("Move \(step) of \(moveCount)")
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                Spacer()
+                Button {
+                    replayStep = min(moveCount, step + 1)
+                } label: {
+                    Label("Next", systemImage: "chevron.right")
+                }
+                .disabled(step == moveCount)
+            }
+            #if !os(tvOS)
+            Slider(
+                value: Binding(
+                    get: { Double(replayStep ?? 0) },
+                    set: { replayStep = Int($0.rounded()) }
+                ),
+                in: 0...Double(max(moveCount, 1)),
+                step: 1
+            )
+            .disabled(moveCount == 0)
+            #endif
+
+            Toggle(isOn: $showReplayAnalysis) {
+                Label("Show Best Move & Mistake Finder", systemImage: "wand.and.stars")
+                    .font(.caption.weight(.bold))
+            }
+            #if !os(tvOS)
+            .toggleStyle(.switch)
+            #endif
+
+            if let analysis {
+                let n = game.boardSize.dimension
+                let formatCoord: (Int) -> String = { idx in
+                    let r = idx / n + 1
+                    let c = idx % n + 1
+                    return "R\(r)C\(c)"
+                }
+
+                VStack(alignment: .leading, spacing: 6) {
+                    if let best = analysis.prediction.bestMove {
+                        let playedDifferent = (analysis.actualIndex != nil && analysis.actualIndex != best.bestIndex)
+                        HStack(spacing: 6) {
+                            Image(systemName: playedDifferent ? "exclamationmark.triangle.fill" : "checkmark.seal.fill")
+                                .foregroundStyle(playedDifferent ? .orange : .green)
+                            Text(playedDifferent
+                                 ? "\(analysis.actingToken) played \(formatCoord(analysis.actualIndex!)) — Best was \(formatCoord(best.bestIndex))"
+                                 : "\(analysis.actingToken) found the best move (\(formatCoord(best.bestIndex)))")
+                                .font(.caption.weight(.bold))
+                        }
+                        Text(best.reason)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else if analysis.prediction.isInevitableTie {
+                        Label("Draw locked in from this position with optimal play.", systemImage: "equal.circle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Label("All open moves evaluate evenly from here.", systemImage: "checkmark.circle")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(10)
+                .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            } else if step == moveCount && moveCount > 0 {
+                Text("Final board state — step backward to inspect earlier moves.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            Button("Done Reviewing") {
+                replayStep = nil
+            }
+            .liquidGlassButtonStyle(isProminent: true)
+        }
+        .padding(16)
+        .liquidGlassStyle(cornerRadius: 20)
+    }
+
+    private var actionControls: some View {
 VStack(spacing: 10) {
 HStack(spacing: 12) {
 Button {

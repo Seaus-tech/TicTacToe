@@ -27,9 +27,9 @@ nonisolated private struct OnlinePacket: Codable {
 @MainActor
 final class OnlineGameManager: NSObject, ObservableObject {
     @Published var isPlayerAuthenticated: Bool = false
-    #if !os(watchOS)
     @Published var currentMatch: GKMatch? = nil
-    #endif
+    @Published var isSearchingWatchMatch: Bool = false
+    @Published var watchMatchError: String? = nil
     @Published var opponentName: String = "Opponent"
     @Published var pendingIsFirst: Bool? = nil
 
@@ -55,13 +55,11 @@ final class OnlineGameManager: NSObject, ObservableObject {
     @available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *)
     private(set) lazy var sharePlay: SharePlayManager = {
         let mgr = SharePlayManager()
-        // Bridge SharePlay callbacks to the same closures GKMatch uses so
-        // GameViewModel.receiveOnlineMove works without any changes.
-        mgr.onMoveReceived       = { [weak self] idx in self?.onMoveReceived?(idx) }
-        mgr.onResetReceived      = { [weak self] in self?.onResetReceived?() }
+        mgr.onMoveReceived        = { [weak self] idx in self?.onMoveReceived?(idx) }
+        mgr.onResetReceived       = { [weak self] in self?.onResetReceived?() }
         mgr.onBoardConfigReceived = { [weak self] size, mode in self?.onBoardConfigReceived?(size, mode) }
-        mgr.onSessionStarted     = { [weak self] isFirst in self?.onMatchStarted?(isFirst) }
-        mgr.onSessionEnded       = { [weak self] in self?.onOpponentDisconnected?() }
+        mgr.onSessionStarted      = { [weak self] isFirst in self?.onMatchStarted?(isFirst) }
+        mgr.onSessionEnded        = { [weak self] in self?.onOpponentDisconnected?() }
         return mgr
     }()
     #endif
@@ -69,7 +67,6 @@ final class OnlineGameManager: NSObject, ObservableObject {
     override init() {
         super.init()
         authenticatePlayer()
-        // Begin watching for incoming FaceTime SharePlay invitations.
         #if canImport(GroupActivities)
         if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
             sharePlay.observeIncomingSessions()
@@ -78,8 +75,24 @@ final class OnlineGameManager: NSObject, ObservableObject {
     }
 
     func authenticatePlayer() {
-        #if !os(watchOS)
         let localPlayer = GKLocalPlayer.local
+        #if os(watchOS)
+        localPlayer.authenticateHandler = { [weak self] error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if localPlayer.isAuthenticated {
+                    self.isPlayerAuthenticated = true
+                    localPlayer.unregisterAllListeners()
+                    localPlayer.register(self)
+                } else {
+                    self.isPlayerAuthenticated = false
+                    if let error {
+                        print("watchOS Game Center auth error:", error.localizedDescription)
+                    }
+                }
+            }
+        }
+        #else
         localPlayer.authenticateHandler = { [weak self] viewController, error in
             Task { @MainActor [weak self] in
                 guard let self else { return }
@@ -101,6 +114,55 @@ final class OnlineGameManager: NSObject, ObservableObject {
         }
         #endif
     }
+
+    // MARK: - Headless watchOS Matchmaking (GKMatchmaker)
+
+    func startWatchMatchmaking() {
+        guard isPlayerAuthenticated else {
+            watchMatchError = "Sign in to Game Center on paired iPhone or Apple ID."
+            authenticatePlayer()
+            return
+        }
+        guard !isSearchingWatchMatch else { return }
+        isSearchingWatchMatch = true
+        watchMatchError = nil
+
+        let request = GKMatchRequest()
+        request.minPlayers = 2
+        request.maxPlayers = 2
+        request.inviteMessage = "Play TicTacToe: NEO-GRID from Apple Watch!"
+
+        GKMatchmaker.shared().findMatch(for: request) { [weak self] match, error in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isSearchingWatchMatch = false
+                if let error {
+                    self.watchMatchError = error.localizedDescription
+                    return
+                }
+                if let match {
+                    self.configureMatch(match)
+                }
+            }
+        }
+    }
+
+    func cancelWatchMatchmaking() {
+        GKMatchmaker.shared().cancel()
+        isSearchingWatchMatch = false
+    }
+
+    func disconnectCurrentMatch() {
+        currentMatch?.disconnect()
+        currentMatch = nil
+        pendingIsFirst = nil
+        showFirstTurnVote = false
+        localVote = nil
+        remoteVote = nil
+        resolvedFirstTurn = nil
+    }
+
+    // MARK: - System Matchmaker & Leaderboards (non-watchOS)
 
     func presentMatchmakerInterface() {
         #if !os(watchOS)
@@ -157,8 +219,9 @@ final class OnlineGameManager: NSObject, ObservableObject {
         #endif
     }
 
+    // MARK: - Scores & Achievements (Cross-platform including watchOS)
+
     func submitScore(_ score: Int) {
-        #if !os(watchOS)
         guard isPlayerAuthenticated else { return }
         GKLeaderboard.submitScore(
             score,
@@ -170,11 +233,9 @@ final class OnlineGameManager: NSObject, ObservableObject {
                 print("Leaderboard submit error:", error.localizedDescription)
             }
         }
-        #endif
     }
 
     func submitRating(_ rating: Int) {
-        #if !os(watchOS)
         guard isPlayerAuthenticated else { return }
         GKLeaderboard.submitScore(
             rating,
@@ -186,17 +247,17 @@ final class OnlineGameManager: NSObject, ObservableObject {
                 print("Rating leaderboard submit error:", error.localizedDescription)
             }
         }
-        #endif
     }
 
     func reportMatchAchievements(didWin: Bool, botLevel: Int, boardDimension: Int, winStreak: Int, isOnline: Bool) {
-        #if !os(watchOS)
         guard isPlayerAuthenticated else { return }
         var toReport: [GKAchievement] = []
         func unlock(_ id: String) {
             let ach = GKAchievement(identifier: id)
             ach.percentComplete = 100.0
+            #if !os(watchOS)
             ach.showsCompletionBanner = true
+            #endif
             toReport.append(ach)
         }
         if didWin {
@@ -209,8 +270,9 @@ final class OnlineGameManager: NSObject, ObservableObject {
         if !toReport.isEmpty {
             GKAchievement.report(toReport) { _ in }
         }
-        #endif
     }
+
+    // MARK: - Match Packets & First-Turn Vote
 
     func submitFirstTurnVote(_ vote: FirstTurnVote) {
         guard localVote == nil else { return }
@@ -234,302 +296,297 @@ final class OnlineGameManager: NSObject, ObservableObject {
     func requestNewVoteSession() {
         beginVoteRound()
         sendPacket(
-            OnlinePacket(
-                kind: .reset,
-                cellIndex: nil,
-                boardSizeRaw: nil,
-                gameModeRaw: nil,
-                voteRaw: nil,
-                randomSeed: nil
-            )
+        OnlinePacket(
+        kind: .reset,
+        cellIndex: nil,
+        boardSizeRaw: nil,
+        gameModeRaw: nil,
+        voteRaw: nil,
+        randomSeed: nil
+        )
         )
         #if canImport(GroupActivities)
         if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
-            if sharePlay.isSessionActive { sharePlay.sendReset() }
+        if sharePlay.isSessionActive { sharePlay.sendReset() }
         }
         #endif
-    }
-
-    func sendGameMove(cellIndex: Int) {
+        }
+        func sendGameMove(cellIndex: Int) {
         sendPacket(
-            OnlinePacket(
-                kind: .move,
-                cellIndex: cellIndex,
-                boardSizeRaw: nil,
-                gameModeRaw: nil,
-                voteRaw: nil,
-                randomSeed: nil
-            )
+        OnlinePacket(
+        kind: .move,
+        cellIndex: cellIndex,
+        boardSizeRaw: nil,
+        gameModeRaw: nil,
+        voteRaw: nil,
+        randomSeed: nil
         )
-        // Also route through SharePlay if that session is active
+        )
         #if canImport(GroupActivities)
         if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
-            if sharePlay.isSessionActive { sharePlay.sendMove(cellIndex: cellIndex) }
+        if sharePlay.isSessionActive { sharePlay.sendMove(cellIndex: cellIndex) }
         }
         #endif
-    }
-
-    func sendBoardConfig(boardSizeRaw: Int, gameModeRaw: String) {
+        }
+        func sendBoardConfig(boardSizeRaw: Int, gameModeRaw: String) {
         sendPacket(
-            OnlinePacket(
-                kind: .boardConfig,
-                cellIndex: nil,
-                boardSizeRaw: boardSizeRaw,
-                gameModeRaw: gameModeRaw,
-                voteRaw: nil,
-                randomSeed: nil
-            )
+        OnlinePacket(
+        kind: .boardConfig,
+        cellIndex: nil,
+        boardSizeRaw: boardSizeRaw,
+        gameModeRaw: gameModeRaw,
+        voteRaw: nil,
+        randomSeed: nil
+        )
         )
         #if canImport(GroupActivities)
         if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
-            if sharePlay.isSessionActive { sharePlay.sendBoardConfig(boardSizeRaw: boardSizeRaw, gameModeRaw: gameModeRaw) }
+        if sharePlay.isSessionActive { sharePlay.sendBoardConfig(boardSizeRaw: boardSizeRaw, gameModeRaw: gameModeRaw) }
         }
         #endif
-    }
-
-    /// Propose a SharePlay session over an active FaceTime call.
-    /// Call this from the Play Online button when the user is already in a
-    /// FaceTime call; the system will show the standard SharePlay sheet.
-    func startSharePlayMatch(boardSizeRaw: Int, gameModeRaw: String) {
+        }
+        func startSharePlayMatch(boardSizeRaw: Int, gameModeRaw: String) {
         #if canImport(GroupActivities)
         if #available(iOS 15.0, macOS 12.0, tvOS 15.0, visionOS 1.0, *) {
-            sharePlay.startActivity(boardSizeRaw: boardSizeRaw, gameModeRaw: gameModeRaw)
+        sharePlay.startActivity(boardSizeRaw: boardSizeRaw, gameModeRaw: gameModeRaw)
         }
         #endif
-    }
-
-    private func sendPacket(_ packet: OnlinePacket) {
-        #if !os(watchOS)
+        }
+        private func sendPacket(_ packet: OnlinePacket) {
         guard let match = currentMatch, !match.players.isEmpty else { return }
         guard let data = try? JSONEncoder().encode(packet) else { return }
         try? match.sendData(toAllPlayers: data, with: .reliable)
-        #endif
-    }
-
-    private func beginVoteRound() {
+        }
+        private func beginVoteRound() {
         localVote = nil
         remoteVote = nil
         remoteRandomSeed = nil
         resolvedFirstTurn = nil
         pendingIsFirst = nil
         showFirstTurnVote = true
-    }
-
-    private func evaluateFirstTurnIfReady() {
+        }
+        private func evaluateFirstTurnIfReady() {
         guard let localVote, let remoteVote, let remoteRandomSeed, resolvedFirstTurn == nil else { return }
-        #if !os(watchOS)
         let localID = GKLocalPlayer.local.gamePlayerID
-        #else
-        let localID = "local"
-        #endif
-
         let decision = RandomFirstPlay.resolve(
-            localVote: localVote,
-            remoteVote: remoteVote,
-            localRandom: localRandomSeed,
-            remoteRandom: remoteRandomSeed,
-            localPlayerID: localID,
-            remotePlayerID: remotePlayerID
+        localVote: localVote,
+        remoteVote: remoteVote,
+        localRandom: localRandomSeed,
+        remoteRandom: remoteRandomSeed,
+        localPlayerID: localID,
+        remotePlayerID: remotePlayerID
         )
         resolvedFirstTurn = decision
         pendingIsFirst = decision.localIsFirst
-
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(1400))
-            guard let self else { return }
-            self.showFirstTurnVote = false
-            self.onMatchStarted?(decision.localIsFirst)
+        try? await Task.sleep(for: .milliseconds(1400))
+        guard let self else { return }
+        self.showFirstTurnVote = false
+        self.onMatchStarted?(decision.localIsFirst)
         }
-    }
-
-    #if !os(watchOS)
-    private func configureMatch(_ match: GKMatch) {
+        }
+        private func configureMatch(_ match: GKMatch) {
         self.currentMatch = match
         match.delegate = self
-
         if let remotePlayer = match.players.first {
-            self.opponentName = remotePlayer.displayName
-            self.remotePlayerID = remotePlayer.gamePlayerID
-            if !self.showFirstTurnVote && self.resolvedFirstTurn == nil {
-                self.beginVoteRound()
-            }
+        self.opponentName = remotePlayer.displayName
+        self.remotePlayerID = remotePlayer.gamePlayerID
+        if !self.showFirstTurnVote && self.resolvedFirstTurn == nil {
+        self.beginVoteRound()
         }
-    }
-    #endif
-
-    #if os(iOS) || os(tvOS) || os(visionOS)
-    private func presentViewController(_ vc: UIViewController) {
+        }
+        }
+        #if os(iOS) || os(tvOS) || os(visionOS)
+        private func presentViewController(_ vc: UIViewController) {
         guard let scene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive }),
-              let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
-            return
+        .compactMap({ $0 as? UIWindowScene })
+        .first(where: { $0.activationState == .foregroundActive }),
+        let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else {
+        return
         }
         var top = root
         while let presented = top.presentedViewController {
-            top = presented
+        top = presented
         }
         top.present(vc, animated: true)
-    }
-    #elseif os(macOS)
-    private var activeSheetWindow: NSWindow?
-
-    private func presentViewController(_ vc: NSViewController) {
+        }
+        #elseif os(macOS)
+        private var activeSheetWindow: NSWindow?
+        private func presentViewController(_ vc: NSViewController) {
         let hostWindow = NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first
         let sheet = NSWindow(contentViewController: vc)
         sheet.title = "Game Center"
         sheet.styleMask = [.titled, .closable]
         sheet.setContentSize(NSSize(width: 560, height: 460))
         self.activeSheetWindow = sheet
-
         if let hostWindow {
-            hostWindow.beginSheet(sheet)
+        hostWindow.beginSheet(sheet)
         } else {
-            sheet.center()
-            sheet.makeKeyAndOrderFront(nil)
+        sheet.center()
+        sheet.makeKeyAndOrderFront(nil)
         }
-    }
-
-    private func dismissMacSheet(_ vc: NSViewController) {
+        }
+        private func dismissMacSheet(_ vc: NSViewController) {
         if let sheet = activeSheetWindow {
-            if let parent = sheet.sheetParent {
-                parent.endSheet(sheet)
-            } else {
-                sheet.close()
-            }
-            activeSheetWindow = nil
+        if let parent = sheet.sheetParent {
+        parent.endSheet(sheet)
         } else {
-            GKDialogController.shared().dismiss(vc)
+        sheet.close()
         }
-    }
-    #else
-    private func presentViewController(_ vc: Any) {}
-    #endif
-}
-
-#if !os(watchOS)
-extension OnlineGameManager: GKLocalPlayerListener {
-    nonisolated func player(_ player: GKPlayer, didAccept invite: GKInvite) {
-    Task { @MainActor [weak self] in
-    guard let self else { return }
-    guard let vc = GKMatchmakerViewController(invite: invite) else { return }
-    vc.matchmakerDelegate = self
-    self.presentViewController(vc)
-    }
-    }
-    nonisolated func player(_ player: GKPlayer, didRequestMatchWithRecipients recipientPlayers: [GKPlayer]) {
-    Task { @MainActor [weak self] in
-    guard let self else { return }
-    let request = GKMatchRequest()
-    request.recipients = recipientPlayers
-    request.minPlayers = 2
-    request.maxPlayers = 2
-    guard let vc = GKMatchmakerViewController(matchRequest: request) else { return }
-    vc.matchmakerDelegate = self
-    self.presentViewController(vc)
-    }
-    }
-    }
-    extension OnlineGameManager: GKMatchmakerViewControllerDelegate {
-    nonisolated func matchmakerViewControllerWasCancelled(_ viewController: GKMatchmakerViewController) {
-    Task { @MainActor [weak self] in
-    #if os(macOS)
-    self?.dismissMacSheet(viewController)
-    #else
-    viewController.dismiss(animated: true)
-    #endif
-    }
-    }
-    nonisolated func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFailWithError error: Error) {
-    Task { @MainActor [weak self] in
-    #if os(macOS)
-    self?.dismissMacSheet(viewController)
-    #else
-    viewController.dismiss(animated: true)
-    #endif
-    }
-    }
-    nonisolated func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
-    Task { @MainActor [weak self] in
-    #if os(macOS)
-    self?.dismissMacSheet(viewController)
-    #else
-    viewController.dismiss(animated: true)
-    #endif
-    self?.configureMatch(match)
-    }
-    }
-    }
-    extension OnlineGameManager: GKMatchDelegate {
-    nonisolated func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
-    guard let packet = try? JSONDecoder().decode(OnlinePacket.self, from: data) else { return }
-    Task { @MainActor [weak self] in
-    guard let self else { return }
-    self.opponentName = player.displayName
-    self.remotePlayerID = player.gamePlayerID
-    switch packet.kind {
-    case .move:
-    if self.showFirstTurnVote {
-    self.showFirstTurnVote = false
-    self.pendingIsFirst = false
-    self.onMatchStarted?(false)
-    }
-    if let cell = packet.cellIndex {
-    self.onMoveReceived?(cell)
-    }
-    case .reset:
-    self.beginVoteRound()
-    self.onResetReceived?()
-    case .boardConfig:
-    if let sizeRaw = packet.boardSizeRaw, let modeRaw = packet.gameModeRaw {
-    self.onBoardConfigReceived?(sizeRaw, modeRaw)
-    }
-    case .firstTurnVote:
-    if let voteRaw = packet.voteRaw,
-    let vote = FirstTurnVote(rawValue: voteRaw),
-    let seed = packet.randomSeed {
-    self.remoteVote = vote
-    self.remoteRandomSeed = seed
-    if !self.showFirstTurnVote && self.resolvedFirstTurn == nil {
-    self.showFirstTurnVote = true
-    }
-    self.evaluateFirstTurnIfReady()
-    }
-    }
-    }
-    }
-    nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
-    Task { @MainActor [weak self] in
-    guard let self else { return }
-    switch state {
-    case .connected:
-    self.opponentName = player.displayName
-    self.remotePlayerID = player.gamePlayerID
-    if self.currentMatch == nil {
-    self.configureMatch(match)
-    } else if !self.showFirstTurnVote && self.resolvedFirstTurn == nil {
-    self.beginVoteRound()
-    }
-    case .disconnected:
-    if match.expectedPlayerCount == 0 {
-    self.showFirstTurnVote = false
-    self.onOpponentDisconnected?()
-    }
-    default:
-    break
-    }
-    }
-    }
-    }
-    extension OnlineGameManager: GKGameCenterControllerDelegate {
-    nonisolated func gameCenterViewControllerDidFinish(_ gameCenterViewController: GKGameCenterViewController) {
-    Task { @MainActor [weak self] in
-    #if os(macOS)
-    self?.dismissMacSheet(gameCenterViewController)
-    #else
-    gameCenterViewController.dismiss(animated: true)
-    #endif
-    }
-    }
-    }
+        activeSheetWindow = nil
+        } else {
+        GKDialogController.shared().dismiss(vc)
+        }
+        }
+        #else
+        private func presentViewController(_ vc: Any) {}
+        #endif
+        }
+        extension OnlineGameManager: GKLocalPlayerListener {
+        #if !os(watchOS)
+        nonisolated func player(_ player: GKPlayer, didAccept invite: GKInvite) {
+        Task { @MainActor [weak self] in
+        guard let self else { return }
+        guard let vc = GKMatchmakerViewController(invite: invite) else { return }
+        vc.matchmakerDelegate = self
+        self.presentViewController(vc)
+        }
+        }
+        nonisolated func player(_ player: GKPlayer, didRequestMatchWithRecipients recipientPlayers: [GKPlayer]) {
+        Task { @MainActor [weak self] in
+        guard let self else { return }
+        let request = GKMatchRequest()
+        request.recipients = recipientPlayers
+        request.minPlayers = 2
+        request.maxPlayers = 2
+        guard let vc = GKMatchmakerViewController(matchRequest: request) else { return }
+        vc.matchmakerDelegate = self
+        self.presentViewController(vc)
+        }
+        }
+        #else
+        nonisolated func player(_ player: GKPlayer, didAccept invite: GKInvite) {
+        Task { @MainActor [weak self] in
+        guard let self else { return }
+        self.isSearchingWatchMatch = true
+        GKMatchmaker.shared().match(for: invite) { [weak self] match, error in
+        Task { @MainActor [weak self] in
+        guard let self else { return }
+        self.isSearchingWatchMatch = false
+        if let match {
+        self.configureMatch(match)
+        } else if let error {
+        self.watchMatchError = error.localizedDescription
+        }
+        }
+        }
+        }
+        }
+        #endif
+        }
+        #if !os(watchOS)
+        extension OnlineGameManager: GKMatchmakerViewControllerDelegate {
+        nonisolated func matchmakerViewControllerWasCancelled(_ viewController: GKMatchmakerViewController) {
+        Task { @MainActor [weak self] in
+        #if os(macOS)
+        self?.dismissMacSheet(viewController)
+        #else
+        viewController.dismiss(animated: true)
+        #endif
+        }
+        }
+        nonisolated func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFailWithError error: Error) {
+        Task { @MainActor [weak self] in
+        #if os(macOS)
+        self?.dismissMacSheet(viewController)
+        #else
+        viewController.dismiss(animated: true)
+        #endif
+        }
+        }
+        nonisolated func matchmakerViewController(_ viewController: GKMatchmakerViewController, didFind match: GKMatch) {
+        Task { @MainActor [weak self] in
+        #if os(macOS)
+        self?.dismissMacSheet(viewController)
+        #else
+        viewController.dismiss(animated: true)
+        #endif
+        self?.configureMatch(match)
+        }
+        }
+        }
+        #endif
+        extension OnlineGameManager: GKMatchDelegate {
+        nonisolated func match(_ match: GKMatch, didReceive data: Data, fromRemotePlayer player: GKPlayer) {
+        guard let packet = try? JSONDecoder().decode(OnlinePacket.self, from: data) else { return }
+        Task { @MainActor [weak self] in
+        guard let self else { return }
+        self.opponentName = player.displayName
+        self.remotePlayerID = player.gamePlayerID
+        switch packet.kind {
+        case .move:
+        if self.showFirstTurnVote {
+        self.showFirstTurnVote = false
+        self.pendingIsFirst = false
+        self.onMatchStarted?(false)
+        }
+        if let cell = packet.cellIndex {
+        self.onMoveReceived?(cell)
+        }
+        case .reset:
+        self.beginVoteRound()
+        self.onResetReceived?()
+        case .boardConfig:
+        if let sizeRaw = packet.boardSizeRaw, let modeRaw = packet.gameModeRaw {
+        self.onBoardConfigReceived?(sizeRaw, modeRaw)
+        }
+        case .firstTurnVote:
+        if let voteRaw = packet.voteRaw,
+        let vote = FirstTurnVote(rawValue: voteRaw),
+        let seed = packet.randomSeed {
+        self.remoteVote = vote
+        self.remoteRandomSeed = seed
+        if !self.showFirstTurnVote && self.resolvedFirstTurn == nil {
+        self.showFirstTurnVote = true
+        }
+        self.evaluateFirstTurnIfReady()
+        }
+        }
+        }
+        }
+        nonisolated func match(_ match: GKMatch, player: GKPlayer, didChange state: GKPlayerConnectionState) {
+        Task { @MainActor [weak self] in
+        guard let self else { return }
+        switch state {
+        case .connected:
+        self.opponentName = player.displayName
+        self.remotePlayerID = player.gamePlayerID
+        if self.currentMatch == nil {
+        self.configureMatch(match)
+        } else if !self.showFirstTurnVote && self.resolvedFirstTurn == nil {
+        self.beginVoteRound()
+        }
+        case .disconnected:
+        if match.expectedPlayerCount == 0 {
+        self.showFirstTurnVote = false
+        self.onOpponentDisconnected?()
+        }
+        default:
+        break
+        }
+        }
+        }
+        }
+        #if !os(watchOS)
+        extension OnlineGameManager: GKGameCenterControllerDelegate {
+        nonisolated func gameCenterViewControllerDidFinish(_ gameCenterViewController: GKGameCenterViewController) {
+        Task { @MainActor [weak self] in
+        #if os(macOS)
+        self?.dismissMacSheet(gameCenterViewController)
+        #else
+        gameCenterViewController.dismiss(animated: true)
+        #endif
+        }
+        }
+        }
 #endif // !os(watchOS)
