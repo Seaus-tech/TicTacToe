@@ -1,10 +1,12 @@
 {
   "images" : [
     {
+      "filename" : "1_AppIcon_Middle_1x_400x240.png",
       "idiom" : "tv",
       "scale" : "1x"
     },
     {
+      "filename" : "1_AppIcon_Middle_2x_800x480.png",
       "idiom" : "tv",
       "scale" : "2x"
     }

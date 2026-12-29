@@ -11,7 +11,6 @@ public enum LiquidGlassMode: String, CaseIterable, Identifiable {
     /// Lists modes supported on the current OS/platform.
     public static var availableModes: [LiquidGlassMode] {
         #if os(watchOS)
-        // watchOS supports native Apple Liquid Glass on OS 26+, but not custom Metal .layerEffect shaders.
         return GlassCapability.isNativeLiquidGlassAvailable ? [.apple, .none] : [.none]
         #else
         if GlassCapability.isNativeLiquidGlassAvailable {
@@ -47,8 +46,38 @@ public enum GlassCapability {
     }
 }
 
+/// Wraps grouped floating controls in Apple's native `GlassEffectContainer`
+/// on platforms where Liquid Glass is supported for controls.
+public struct GlassActionContainer<Content: View>: View {
+    public var spacing: CGFloat
+    @ViewBuilder public let content: () -> Content
+
+    public init(spacing: CGFloat = 12, @ViewBuilder content: @escaping () -> Content) {
+        self.spacing = spacing
+        self.content = content
+    }
+
+    public var body: some View {
+        #if os(visionOS)
+        content()
+        #else
+        if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) {
+                content()
+            }
+        } else {
+            content()
+        }
+        #endif
+    }
+}
+
+/// Content-layer surface modifier.
+/// Follows Apple HIG by keeping Liquid Glass reserved for floating controls/chrome,
+/// while content cards and trays use crisp native SwiftUI materials with subtle rims.
 public struct LiquidGlassCardModifier: ViewModifier {
     @AppStorage("liquidGlassMode") private var storedModeRaw = LiquidGlassMode.apple.rawValue
+    @Environment(\.colorScheme) private var colorScheme
 
     public var cornerRadius: CGFloat
     public var ior: CGFloat
@@ -79,7 +108,7 @@ public struct LiquidGlassCardModifier: ViewModifier {
         case .none:
             content
                 .background(.regularMaterial, in: shape)
-                .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
+                .overlay(shape.strokeBorder(.primary.opacity(0.08), lineWidth: 1))
 
         case .apple:
             #if os(visionOS)
@@ -89,6 +118,9 @@ public struct LiquidGlassCardModifier: ViewModifier {
             if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, *) {
                 content
                     .glassEffect(.regular, in: shape)
+            } else {
+                content
+                    .background(.regularMaterial, in: shape)
             }
             #endif
 
@@ -96,7 +128,7 @@ public struct LiquidGlassCardModifier: ViewModifier {
             #if os(watchOS)
             content
                 .background(.ultraThinMaterial, in: shape)
-                .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
+                .overlay(shape.strokeBorder(.primary.opacity(0.10), lineWidth: 1))
             #else
             let maxOffset = CGSize(width: thickness * 2.5, height: thickness * 2.5)
             content
@@ -108,10 +140,9 @@ public struct LiquidGlassCardModifier: ViewModifier {
 
                             LinearGradient(
                                 colors: [
-                                    .white.opacity(0.14),
+                                    .white.opacity(0.12),
                                     .clear,
-                                    .cyan.opacity(0.05),
-                                    .white.opacity(0.08)
+                                    .white.opacity(0.06)
                                 ],
                                 startPoint: .topLeading,
                                 endPoint: .bottomTrailing
@@ -130,12 +161,15 @@ public struct LiquidGlassCardModifier: ViewModifier {
                     }
                     .clipShape(shape)
                 }
-                .shadow(color: .black.opacity(0.12), radius: 10, x: 0, y: 4)
+                .overlay(shape.strokeBorder(.primary.opacity(0.10), lineWidth: 0.75))
             #endif
         }
     }
 }
 
+/// Control-layer button modifier.
+/// Uses Apple's native `.glass` / `.glassProminent` button styles on OS 26+
+/// (and `.bordered` / `.borderedProminent` on visionOS and earlier OSes).
 public struct LiquidGlassButtonModifier: ViewModifier {
     @AppStorage("liquidGlassMode") private var storedModeRaw = LiquidGlassMode.apple.rawValue
 
@@ -151,66 +185,40 @@ public struct LiquidGlassButtonModifier: ViewModifier {
         (LiquidGlassMode(rawValue: storedModeRaw) ?? .apple).resolved
     }
 
+    private var borderShape: ButtonBorderShape {
+        cornerRadius >= 100 ? .capsule : .roundedRectangle(radius: cornerRadius)
+    }
+
     @ViewBuilder
     public func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-
         switch activeMode {
         case .none:
-            content
-                .buttonStyle(.plain)
-                .fontWeight(.semibold)
-                .foregroundStyle(isProminent ? .white : .primary)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .background(
-                    isProminent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.regularMaterial),
-                    in: shape
-                )
-                .overlay(
-                    shape.strokeBorder(.primary.opacity(isProminent ? 0 : 0.14), lineWidth: 1)
-                )
+            applyBorderedStyle(to: content)
 
         case .apple:
             #if os(visionOS)
-            content
-                .buttonStyle(.plain)
-                .fontWeight(.semibold)
-                .foregroundStyle(isProminent ? .white : .primary)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 10)
-                .glassBackgroundEffect(in: shape)
+            applyBorderedStyle(to: content)
             #else
             if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-                content
-                    .buttonStyle(.plain)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(isProminent ? .white : .primary)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
-                    .background {
-                        if isProminent {
-                            shape.fill(Color.accentColor.opacity(0.75))
-                        }
-                    }
-                    .glassEffect(.regular.interactive(), in: shape)
+                if isProminent {
+                    content
+                        .buttonStyle(.glassProminent)
+                        .buttonBorderShape(borderShape)
+                } else {
+                    content
+                        .buttonStyle(.glass)
+                        .buttonBorderShape(borderShape)
+                }
+            } else {
+                applyBorderedStyle(to: content)
             }
             #endif
 
         case .backup:
             #if os(watchOS)
-            content
-                .buttonStyle(.plain)
-                .fontWeight(.semibold)
-                .foregroundStyle(isProminent ? .white : .primary)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(
-                    isProminent ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(.ultraThinMaterial),
-                    in: shape
-                )
-                .overlay(shape.strokeBorder(.primary.opacity(isProminent ? 0 : 0.14), lineWidth: 1))
+            applyBorderedStyle(to: content)
             #else
+            let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             let thickness: CGFloat = isProminent ? 22 : 16
             let maxOffset = CGSize(width: thickness * 2.5, height: thickness * 2.5)
 
@@ -227,7 +235,7 @@ public struct LiquidGlassButtonModifier: ViewModifier {
                                 .fill(.ultraThinMaterial)
 
                             if isProminent {
-                                Color.accentColor.opacity(0.65)
+                                Color.accentColor.opacity(0.75)
                             } else {
                                 Color.white.opacity(0.08)
                             }
@@ -245,8 +253,21 @@ public struct LiquidGlassButtonModifier: ViewModifier {
                     }
                     .clipShape(shape)
                 }
-                .shadow(color: .black.opacity(0.10), radius: 8, x: 0, y: 4)
+                .overlay(shape.strokeBorder(.primary.opacity(isProminent ? 0 : 0.12), lineWidth: 0.75))
             #endif
+        }
+    }
+
+    @ViewBuilder
+    private func applyBorderedStyle(to content: Content) -> some View {
+        if isProminent {
+            content
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(borderShape)
+        } else {
+            content
+                .buttonStyle(.bordered)
+                .buttonBorderShape(borderShape)
         }
     }
 }
@@ -286,99 +307,119 @@ public extension View {
         in shape: S,
         tint: Color? = nil,
         interactive: Bool = false
-        ) -> some View {
+    ) -> some View {
         modifier(
-        AppleBoardGlassModifier(
-        enabled: enabled,
-        shape: shape,
-        tint: tint,
-        interactive: interactive
+            AppleBoardGlassModifier(
+                enabled: enabled,
+                shape: shape,
+                tint: tint,
+                interactive: interactive
+            )
         )
-        )
-        }
-        }
-        private struct AppleBoardGlassModifier<S: InsettableShape>: ViewModifier {
-        @AppStorage("liquidGlassMode") private var storedModeRaw = LiquidGlassMode.apple.rawValue
-        let enabled: Bool
-        let shape: S
-        let tint: Color?
-        let interactive: Bool
-        private var activeMode: LiquidGlassMode {
+    }
+}
+
+/// Clean translucent content-layer material for game board trays, cells, and score summaries.
+/// Avoids nesting Liquid Glass across 9–64 grid cells or inside visionOS glass windows.
+private struct AppleBoardGlassModifier<S: InsettableShape>: ViewModifier {
+    @AppStorage("liquidGlassMode") private var storedModeRaw = LiquidGlassMode.apple.rawValue
+    @Environment(\.colorScheme) private var colorScheme
+
+    let enabled: Bool
+    let shape: S
+    let tint: Color?
+    let interactive: Bool
+
+    private var activeMode: LiquidGlassMode {
         if !enabled { return .none }
         return (LiquidGlassMode(rawValue: storedModeRaw) ?? .apple).resolved
-        }
-        @ViewBuilder
-        func body(content: Content) -> some View {
+    }
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
         switch activeMode {
         case .none:
-        content
-        .background(.ultraThinMaterial, in: shape)
-        .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
+            content
+                .background(surfaceFill, in: shape)
+                .overlay(shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.75))
+
         case .apple:
-        #if os(visionOS)
-        if let tint {
-        content
-        .glassBackgroundEffect(in: shape)
-        .overlay(shape.fill(tint.opacity(0.18)))
-        } else {
-        content.glassBackgroundEffect(in: shape)
-        }
-        #else
-        if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, *) {
-        if let tint, interactive {
-        content.glassEffect(.regular.tint(tint.opacity(0.25)).interactive(), in: shape)
-        } else if let tint {
-        content.glassEffect(.regular.tint(tint.opacity(0.25)), in: shape)
-        } else if interactive {
-        content.glassEffect(.regular.interactive(), in: shape)
-        } else {
-        content.glassEffect(.regular, in: shape)
-        }
-        } else {
-        content
-        .background(.ultraThinMaterial, in: shape)
-        .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
-        }
-        #endif
+            #if os(visionOS)
+            if let tint {
+                content
+                    .glassBackgroundEffect(in: shape)
+                    .overlay(shape.fill(tint.opacity(0.18)))
+            } else {
+                content.glassBackgroundEffect(in: shape)
+            }
+            #else
+            if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+                if let tint, interactive {
+                    content.glassEffect(.regular.tint(tint.opacity(0.25)).interactive(), in: shape)
+                } else if let tint {
+                    content.glassEffect(.regular.tint(tint.opacity(0.25)), in: shape)
+                } else if interactive {
+                    content.glassEffect(.regular.interactive(), in: shape)
+                } else {
+                    content.glassEffect(.regular, in: shape)
+                }
+            } else {
+                content
+                    .background(.ultraThinMaterial, in: shape)
+                    .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
+            }
+            #endif
+
         case .backup:
+            #if os(watchOS)
+            content
+                .background(surfaceFill, in: shape)
+                .overlay(shape.strokeBorder(.primary.opacity(0.10), lineWidth: 0.75))
+            #else
+            content
+                .background {
+                    GeometryReader { proxy in
+                        ZStack {
+                            Rectangle()
+                                .fill(.ultraThinMaterial)
+                            if let tint {
+                                tint.opacity(0.18)
+                            }
+                            LinearGradient(
+                                colors: [
+                                    .white.opacity(0.10),
+                                    .clear,
+                                    .white.opacity(0.05)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        }
+                        .layerEffect(
+                            ShaderLibrary.realLiquidGlassRegion(
+                                .float4(0, 0, proxy.size.width, proxy.size.height),
+                                .float(18),
+                                .float(1.52),
+                                .float(18),
+                                .float(0.03)
+                            ),
+                            maxSampleOffset: CGSize(width: 45, height: 45)
+                        )
+                    }
+                    .clipShape(shape)
+                }
+                .overlay(shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.75))
+            #endif
+        }
+    }
+
+    private var surfaceFill: AnyShapeStyle {
         #if os(watchOS)
-        content
-        .background(.ultraThinMaterial, in: shape)
-        .overlay(shape.strokeBorder(.primary.opacity(0.12), lineWidth: 1))
+        return AnyShapeStyle(Color.secondary.opacity(0.18))
+        #elseif os(visionOS)
+        return AnyShapeStyle(.thinMaterial)
         #else
-        content
-        .background {
-        GeometryReader { proxy in
-        ZStack {
-        Rectangle()
-        .fill(.ultraThinMaterial)
-        if let tint {
-        tint.opacity(0.20)
-        }
-        LinearGradient(
-        colors: [
-        .white.opacity(0.12),
-        .clear,
-        .white.opacity(0.06)
-        ],
-        startPoint: .topLeading,
-        endPoint: .bottomTrailing
-        )
-        }
-        .layerEffect(
-        ShaderLibrary.realLiquidGlassRegion(
-        .float4(0, 0, proxy.size.width, proxy.size.height),
-        .float(18),
-        .float(1.52),
-        .float(18),
-        .float(0.03)
-        ),
-        maxSampleOffset: CGSize(width: 45, height: 45)
-        )
-        }
-        .clipShape(shape)
-        }
+        return AnyShapeStyle(colorScheme == .dark ? AnyShapeStyle(.ultraThinMaterial) : AnyShapeStyle(.thinMaterial))
         #endif
-        }
-        }
-        }
+    }
+}

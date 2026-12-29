@@ -185,76 +185,57 @@ struct RatingView: View {
     let onShowRatingLeaderboard: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("LOCAL GLICKO RATING")
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(.secondary)
-                    Text(String(Int(store.highestRating.r.rounded())))
-                        .font(.system(size: 42, weight: .heavy, design: .rounded))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                    Text("Peak across all rulesets  ±\(Int(store.highestRating.rd.rounded()))")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "chart.line.uptrend.xyaxis")
-                    .font(.system(size: 36))
-                    .foregroundStyle(.blue)
-            }
-            .padding(18)
-            .liquidGlassStyle(cornerRadius: 22)
-
-            if !store.allRulesets.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("BY RULESET")
-                        .font(.caption.weight(.heavy))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
-
-                    ForEach(store.allRulesets, id: \.mode.id) { item in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(item.size.title + " · " + item.mode.rawValue)
-                                    .font(.subheadline.weight(.semibold))
-                                Text("±\(Int(item.rating.rd.rounded())) RD")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(String(Int(item.rating.r.rounded())))
-                                .font(.system(.title3, design: .rounded).weight(.heavy))
-                                .monospacedDigit()
-                                .foregroundStyle(item.rating.r >= 1500 ? .green : .orange)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .liquidGlassStyle(cornerRadius: 16)
-                    }
-                }
-            }
-
-            Button(action: onShowRatingLeaderboard) {
-                HStack {
-                    Image(systemName: "globe").foregroundStyle(.blue)
-                    Text("Global Rating Leaderboard").fontWeight(.semibold)
-                    Spacer()
-                    Image(systemName: "arrow.up.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
-                }
-                .padding(12)
-                .background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            .disabled(!isGameCenterAvailable)
-            .liquidGlassStyle(cornerRadius: 16)
-
-            if !isGameCenterAvailable {
-                Text("Sign in to Game Center to compare ratings globally.")
+        LabeledContent {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(Int(store.highestRating.r.rounded()), format: .number)
+                    .font(.title2.weight(.bold))
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                Text("±\(Int(store.highestRating.rd.rounded())) RD")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .monospacedDigit()
             }
+        } label: {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Peak Rating")
+                    Text("Best across all rulesets")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            } icon: {
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .foregroundStyle(.blue)
+            }
+        }
+
+        ForEach(store.allRulesets, id: \.mode.id) { item in
+            LabeledContent {
+                Text(Int(item.rating.r.rounded()), format: .number)
+                    .font(.body.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(item.rating.r >= 1500 ? .green : .orange)
+            } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.size.title + " · " + item.mode.rawValue)
+                    Text("±\(Int(item.rating.rd.rounded())) RD")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+            }
+        }
+
+        Button(action: onShowRatingLeaderboard) {
+            Label("Global Rating Leaderboard", systemImage: "globe")
+        }
+        .disabled(!isGameCenterAvailable)
+
+        if !isGameCenterAvailable {
+            Text("Sign in to Game Center to compare ratings globally.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -1,11 +1,3 @@
-//
-//  WatchOnlineView.swift
-//  TicTacToe
-//
-//  Created by Yash Behera on 12/26/26.
-//
-
-
 import SwiftUI
 import GameKit
 
@@ -15,6 +7,7 @@ struct WatchOnlineView: View {
     @ObservedObject var gameManager: OnlineGameManager
     let skin: PieceSkin
     let palette: NeonPalette
+    let onMatchReady: (Bool) -> Void
     let onLeaveMatch: () -> Void
 
     var body: some View {
@@ -23,7 +16,7 @@ struct WatchOnlineView: View {
                 if gameManager.showFirstTurnVote {
                     voteCard
                 } else {
-                    activeMatchCard
+                    activeMatchArena
                 }
             } else if gameManager.isSearchingWatchMatch {
                 searchingCard
@@ -36,7 +29,6 @@ struct WatchOnlineView: View {
     }
 
     // MARK: - Lobby
-
     private var lobbyCard: some View {
         VStack(spacing: 8) {
             Image(systemName: "antenna.radiowaves.left.and.right")
@@ -80,15 +72,12 @@ struct WatchOnlineView: View {
     }
 
     // MARK: - Searching
-
     private var searchingCard: some View {
         VStack(spacing: 10) {
             ProgressView()
                 .tint(.blue)
-
             Text("Searching for rival…")
                 .font(.caption.weight(.bold))
-
             Text("Looking across Game Center")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
@@ -105,7 +94,6 @@ struct WatchOnlineView: View {
     }
 
     // MARK: - First-Turn Coin Vote
-
     private var voteCard: some View {
         VStack(spacing: 8) {
             Text("vs. \(gameManager.opponentName)")
@@ -150,10 +138,13 @@ struct WatchOnlineView: View {
         }
     }
 
-    // MARK: - Active Match Controls
+    // MARK: - Active Match Arena (Header + Live 3×3 / 4×4 Board + Controls)
+    private var activeMatchArena: some View {
+        let n = game.boardSize.dimension
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: n)
+        let isOpponentTurn = game.currentToken != game.humanPiece
 
-    private var activeMatchCard: some View {
-        VStack(spacing: 8) {
+        return VStack(spacing: 8) {
             HStack(spacing: 4) {
                 Circle()
                     .fill(.green)
@@ -165,7 +156,13 @@ struct WatchOnlineView: View {
 
             Text(game.resultMessage ?? game.turnOwnerLabel)
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(game.currentToken == game.humanPiece ? .primary : .secondary)
+                .foregroundStyle(isOpponentTurn ? .secondary : .primary)
+
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(0..<(n * n), id: \.self) { idx in
+                    onlineCell(idx: idx, dimension: n, isOpponentTurn: isOpponentTurn)
+                }
+            }
 
             if game.isGameOver {
                 Button {
@@ -187,6 +184,37 @@ struct WatchOnlineView: View {
             }
             .buttonStyle(.bordered)
         }
+    }
+
+    private func onlineCell(idx: Int, dimension n: Int, isOpponentTurn: Bool) -> some View {
+        let token = game.board.indices.contains(idx) ? game.board[idx] : ""
+        let isWinning = game.winningLine?.contains(idx) == true
+        let cellShape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+        let activeTint: Color? = (isWinning && !token.isEmpty) ? (token == "X" ? palette.xColor : palette.oColor) : nil
+        let borderColor: Color = (isWinning && !token.isEmpty)
+            ? (token == "X" ? palette.xColor : palette.oColor)
+            : .primary.opacity(0.12)
+
+        return Button {
+            game.humanTapped(idx)
+        } label: {
+            ZStack {
+                cellShape
+                    .fill(activeTint?.opacity(0.22) ?? Color.secondary.opacity(0.18))
+                    .overlay(
+                        cellShape.strokeBorder(borderColor, lineWidth: isWinning ? 2 : 0.75)
+                    )
+
+                if !token.isEmpty {
+                    Image(systemName: skin.symbol(for: token))
+                        .font(.system(size: n == 3 ? 17 : 12, weight: .bold, design: .rounded))
+                        .foregroundStyle(token == "X" ? palette.xColor : palette.oColor)
+                }
+            }
+            .aspectRatio(1, contentMode: .fit)
+        }
+        .buttonStyle(.plain)
+        .disabled(game.isGameOver || isOpponentTurn || !token.isEmpty)
     }
 }
 #endif
