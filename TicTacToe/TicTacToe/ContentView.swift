@@ -1,6 +1,5 @@
 import SwiftUI
 import GameKit
-import Combine
 
 // ============================================================================
 // MARK: - 1. Shared App Sections & Adaptable Navigation (iOS, iPadOS, macOS, tvOS, visionOS)
@@ -48,7 +47,7 @@ struct ContentView: View {
     }
 
     private var activePalette: NeonPalette {
-        NeonPalette(rawValue: selectedNeonPaletteRaw) ?? .crimsonCobalt
+        NeonPalette(fromStoredRaw: selectedNeonPaletteRaw)
     }
 
 
@@ -294,7 +293,7 @@ struct ContentView: View {
     private var sidebarStandingsFooter: some View {
         HStack(spacing: 12) {
             HStack(spacing: 4) {
-                Image(systemName: "xmark")
+                Image(systemName: activeSkin.xSymbol)
                     .font(.caption2.weight(.bold))
                 Text(game.scoreX, format: .number)
                     .font(.caption.weight(.semibold))
@@ -316,7 +315,7 @@ struct ContentView: View {
             Spacer()
 
             HStack(spacing: 4) {
-                Image(systemName: "circle")
+                Image(systemName: activeSkin.oSymbol)
                     .font(.caption2.weight(.bold))
                 Text(game.scoreO, format: .number)
                     .font(.caption.weight(.semibold))
@@ -369,6 +368,7 @@ struct ContentView: View {
                 scoreO: game.scoreO,
                 draws: game.drawCount,
                 winStreak: game.winStreak,
+                skin: activeSkin,
                 palette: activePalette,
                 isGameCenterAvailable: gameManager.isPlayerAuthenticated,
                 onShowLeaderboard: gameManager.presentLeaderboard,
@@ -585,11 +585,8 @@ private struct NeoGridAmbientBackground: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        #if os(macOS) || os(visionOS)
-        Color.clear
-        #else
-        let baseOpacity = colorScheme == .dark ? 0.06 : 0.03
-        let activeBoost = colorScheme == .dark ? 0.10 : 0.05
+        let baseOpacity = colorScheme == .dark ? 0.28 : 0.14
+        let activeBoost = colorScheme == .dark ? 0.40 : 0.22
         ZStack {
             Color.clear
             RadialGradient(
@@ -597,22 +594,21 @@ private struct NeoGridAmbientBackground: View {
                     palette.xColor.opacity(activeToken == "X" ? activeBoost : baseOpacity),
                     .clear
                 ],
-                center: .topLeading,
-                startRadius: 20,
-                endRadius: 520
+                center: UnitPoint(x: 0.22, y: 0.28),
+                startRadius: 10,
+                endRadius: 420
             )
             RadialGradient(
                 colors: [
                     palette.oColor.opacity(activeToken == "O" ? activeBoost : baseOpacity),
                     .clear
                 ],
-                center: .bottomTrailing,
-                startRadius: 20,
-                endRadius: 520
+                center: UnitPoint(x: 0.78, y: 0.72),
+                startRadius: 10,
+                endRadius: 420
             )
         }
         .animation(.easeInOut(duration: 0.45), value: activeToken)
-        #endif
     }
 }
 
@@ -1031,6 +1027,7 @@ private struct GameView: View {
                         Text(activeMode == .bot ? "Bot · \(currentDiffName)" : "2P Local")
                     }
                     .font(badgeFont)
+                    .foregroundStyle(.primary)
                 }
                 .liquidGlassButtonStyle(isProminent: false)
             }
@@ -1275,10 +1272,11 @@ private struct ScoreBadge: View {
             HStack(spacing: 4) {
                 Image(systemName: symbol)
                     .font(labelFont)
+                    .foregroundStyle(color)
                 Text(title)
                     .font(labelFont)
+                    .foregroundStyle(.primary.opacity(0.9))
             }
-            .foregroundStyle(color)
 
             Text(value, format: .number)
                 .font(valueFont)
@@ -1549,6 +1547,7 @@ private struct ScoreView: View {
     let scoreO: Int
     let draws: Int
     let winStreak: Int
+    let skin: PieceSkin
     let palette: NeonPalette
     let isGameCenterAvailable: Bool
     let onShowLeaderboard: () -> Void
@@ -1560,11 +1559,11 @@ private struct ScoreView: View {
         Form {
             Section("Session") {
                 HStack(spacing: 12) {
-                    SessionStatColumn(title: "Player X", value: scoreX, symbol: "xmark", color: palette.xColor)
+                    SessionStatColumn(title: "Player X", value: scoreX, symbol: skin.xSymbol, color: palette.xColor)
                     Divider()
                     SessionStatColumn(title: "Draws", value: draws, symbol: "equal", color: .secondary)
                     Divider()
-                    SessionStatColumn(title: "Player O", value: scoreO, symbol: "circle", color: palette.oColor)
+                    SessionStatColumn(title: "Player O", value: scoreO, symbol: skin.oSymbol, color: palette.oColor)
                 }
                 .padding(.vertical, 6)
             }
@@ -1989,7 +1988,7 @@ struct ContentView: View {
     }
 
     private var activePalette: NeonPalette {
-        NeonPalette(rawValue: selectedNeonPaletteRaw) ?? .crimsonCobalt
+        NeonPalette(fromStoredRaw: selectedNeonPaletteRaw)
     }
 
     init() {

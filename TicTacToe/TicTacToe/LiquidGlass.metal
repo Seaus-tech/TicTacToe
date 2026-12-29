@@ -125,32 +125,32 @@ half4 realLiquidGlassRegion(
         mix(float(sampleB.b), float(frost.b), 0.55)
     );
 
-    // 3) Clear frosted glass body (airy cool-neutral translucency like Apple's glass)
-    float3 clearFrostBase = float3(0.30, 0.315, 0.345);
-    float sampleCoverage = clamp(float(frost.a) * 1.35, 0.0, 0.85);
-    float3 glassBody = mix(clearFrostBase, rawRefract + clearFrostBase * 0.45, sampleCoverage);
+    // 3) Clear transparent glass body (lets red/blue ambient glow shine through)
+    float3 clearFrostBase = float3(0.11, 0.12, 0.14);
+    float sampleCoverage = clamp(float(frost.a) * 1.15, 0.0, 0.65);
+    float3 glassBody = mix(clearFrostBase, rawRefract + clearFrostBase * 0.25, sampleCoverage);
 
     // Gentle vertical light gradient across the pane
     float verticalGrad = clamp((-p.y / max(1.0, halfSize.y)) * 0.5 + 0.5, 0.0, 1.0);
-    glassBody += float3(0.035, 0.038, 0.045) * verticalGrad;
+    glassBody += float3(0.03, 0.035, 0.045) * verticalGrad;
 
-    // 4) Crisp Fresnel rim & top-edge specular sheen (replaces dark edge shadow)
+    // 4) Crisp Fresnel rim & top-edge specular sheen
     float cosTheta = clamp(dot(-viewDir, normal), 0.0, 1.0);
     float f0 = 0.04;
-    float fresnel = f0 + (1.0 - f0) * pow(1.0 - cosTheta, 4.0);
+    float fresnel = f0 + (1.0 - f0) * pow(1.0 - cosTheta, 3.5);
 
     float3 keyDir = normalize(float3(-0.35, -0.85, 0.55));
     float3 halfKey = normalize(keyDir - viewDir);
-    float specKey = pow(max(dot(normal, halfKey), 0.0), 48.0);
+    float specKey = pow(max(dot(normal, halfKey), 0.0), 42.0);
 
-    // Delicate 1.5pt hairline rim highlight around the rounded border
-    float hairlineRim = smoothstep(-2.2, -0.4, dist) * (0.16 + 0.14 * verticalGrad);
+    // Crisp 1.5pt glass edge rim highlight
+    float hairlineRim = smoothstep(-2.4, -0.3, dist) * (0.24 + 0.20 * verticalGrad);
 
-    float3 finalRGB = glassBody + float3(0.95, 0.97, 1.0) * (fresnel * 0.22 + specKey * 0.26 + hairlineRim);
+    float3 finalRGB = glassBody + float3(0.95, 0.97, 1.0) * (fresnel * 0.34 + specKey * 0.38 + hairlineRim);
     finalRGB = clamp(finalRGB, 0.0, 1.0);
 
     half4 bg = layer.sample(position);
-    float glassOpacity = 0.58 * alphaMask;
-    return mix(bg, half4(half3(finalRGB), half(0.72)), half(glassOpacity));
+    float glassOpacity = 0.28 * alphaMask;
+    return mix(bg, half4(half3(finalRGB), half(0.45)), half(glassOpacity));
 }
 #endif // watchOS stub vs full SwiftUI layer shader

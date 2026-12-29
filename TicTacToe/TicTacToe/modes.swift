@@ -6,14 +6,10 @@ import SwiftCrossUI
 import DefaultBackend
 #endif
 
-// MARK: - Match mode — which opponent type is active
 enum MatchMode: Hashable {
-    case online
-    case bot
-    case localPassAndPlay
+    case online, bot, localPassAndPlay
 }
 
-// MARK: - Game mode — rule variations
 enum GameMode: String, CaseIterable, Identifiable {
     case classic      = "Classic"
     case quantumFading = "Quantum Fading"
@@ -22,21 +18,30 @@ enum GameMode: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var displayName: String {
+        switch self {
+        case .classic:       return "Classic"
+        case .quantumFading: return "Vanishing Pieces"
+        case .inverse:       return "Reverse (Don't Make 3!)"
+        case .gravityDrop:   return "Drop Down"
+        }
+    }
+
     var description: String {
         switch self {
-        case .classic:       return "Standard rules. Get 3 in a row to win."
-        case .quantumFading: return "Pieces fade after 3 turns each — keeps the grid dynamic."
-        case .inverse:       return "Avoid 3 in a row! First to complete a line loses."
-        case .gravityDrop:   return "Pieces fall to the lowest empty row, like Connect Four."
+        case .classic:       return "Regular rules! Get 3 in a row to win."
+        case .quantumFading: return "Pieces disappear after 3 turns each so the board stays fresh!"
+        case .inverse:       return "Try NOT to get 3 in a row — first to make a line loses!"
+        case .gravityDrop:   return "Pieces drop to the bottom, just like Connect Four."
         }
     }
 
     var subtitle: String {
         switch self {
-        case .classic:       return "Perfect for testing core skills."
-        case .quantumFading: return "Endgames never become static loops."
-        case .inverse:       return "Forces completely backwards thinking."
-        case .gravityDrop:   return "Modifies column physics and board control."
+        case .classic:       return "Great for practicing your skills."
+        case .quantumFading: return "Old pieces vanish so games never stall."
+        case .inverse:       return "Play backwards and trick your opponent!"
+        case .gravityDrop:   return "Stack pieces from the bottom up."
         }
     }
 }

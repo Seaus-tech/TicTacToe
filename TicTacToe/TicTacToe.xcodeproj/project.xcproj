@@ -33,6 +33,11 @@
           "inclusions": [
             "LiquidGlass.metal",
           ],
+        }, {
+          "target": "TicTacToeWidgetsExtension",
+          "inclusions": [
+            "NeoGridMatchAttributes.swift",
+          ],
         },
       ],
     }, {
@@ -121,8 +126,10 @@
         "INFOPLIST_FILE": "TicTacToe/Info.plist",
         "INFOPLIST_KEY_CFBundleDisplayName": "TicTacToe",
         "INFOPLIST_KEY_GCSupportsControllerUserInteraction": "YES",
-        "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.strategy-games",
+        "INFOPLIST_KEY_ITSAppUsesNonExemptEncryption": "NO",
+        "INFOPLIST_KEY_LSApplicationCategoryType": "public.app-category.board-games",
         "INFOPLIST_KEY_NSGKFriendListUsageDescription": "NEO-GRID uses your Game Center friend list to invite friends to online matches.",
+        "INFOPLIST_KEY_NSSupportsLiveActivities": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]": "YES",
         "INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]": "YES",
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]": "YES",
@@ -138,7 +145,7 @@
         "IPHONEOS_DEPLOYMENT_TARGET": "$(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET)",
         "LD_RUNPATH_SEARCH_PATHS": "@executable_path/Frameworks",
         "LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]": "@executable_path/../Frameworks",
-        "MACOSX_DEPLOYMENT_TARGET": "15.6",
+        "MACOSX_DEPLOYMENT_TARGET": "27.3",
         "MARKETING_VERSION": "1.1",
         "OTHER_METAL_FLAGS[sdk=watchos*]": "-DNEOGRID_WATCH",
         "OTHER_METAL_FLAGS[sdk=watchsimulator*]": "-DNEOGRID_WATCH",

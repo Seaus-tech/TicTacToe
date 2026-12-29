@@ -17,6 +17,7 @@ enum PieceSkin: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+
     var xSymbol: String {
         switch self {
         case .classic: return "xmark"
@@ -43,12 +44,25 @@ enum PieceSkin: String, CaseIterable, Identifiable {
 }
 
 enum NeonPalette: String, CaseIterable, Identifiable {
-    case crimsonCobalt = "Crimson & Cobalt"
-    case cyberpunk = "Cyber Magenta & Cyan"
-    case emeraldGold = "Emerald & Solar Gold"
-    case ultravioletMint = "Ultraviolet & Mint"
+    case crimsonCobalt = "Red & Blue"
+    case cyberpunk = "Pink & Light Blue"
+    case emeraldGold = "Green & Gold"
+    case ultravioletMint = "Purple & Mint"
 
     var id: String { rawValue }
+
+    init(fromStoredRaw raw: String) {
+        if let exact = NeonPalette(rawValue: raw) {
+            self = exact
+            return
+        }
+        switch raw {
+        case "Cyber Magenta & Cyan": self = .cyberpunk
+        case "Emerald & Solar Gold": self = .emeraldGold
+        case "Ultraviolet & Mint":   self = .ultravioletMint
+        default:                     self = .crimsonCobalt
+        }
+    }
 
     var xColor: Color {
         switch self {

@@ -136,11 +136,11 @@ public struct LiquidGlassCardModifier: ViewModifier {
                     GeometryReader { proxy in
                         ZStack {
                             Rectangle()
-                                .fill(.ultraThinMaterial)
+                                .fill(colorScheme == .dark ? Color.white.opacity(0.04) : Color.white.opacity(0.16))
 
                             LinearGradient(
                                 colors: [
-                                    .white.opacity(0.12),
+                                    .white.opacity(0.16),
                                     .clear,
                                     .white.opacity(0.06)
                                 ],
@@ -341,7 +341,16 @@ private struct AppleBoardGlassModifier<S: InsettableShape>: ViewModifier {
         case .none:
             content
                 .background(surfaceFill, in: shape)
-                .overlay(shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.75))
+                .overlay(
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.30), .white.opacity(0.08), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.85
+                    )
+                )
 
         case .apple:
             #if os(visionOS)
@@ -354,14 +363,34 @@ private struct AppleBoardGlassModifier<S: InsettableShape>: ViewModifier {
             }
             #else
             if #available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0, *) {
+                let topRim = shape.strokeBorder(
+                    LinearGradient(
+                        colors: [
+                            .white.opacity(0.32),
+                            .white.opacity(0.08),
+                            .clear
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 0.85
+                )
                 if let tint, interactive {
-                    content.glassEffect(.regular.tint(tint.opacity(0.25)).interactive(), in: shape)
+                    content
+                        .glassEffect(.clear.tint(tint.opacity(0.26)).interactive(), in: shape)
+                        .overlay(topRim)
                 } else if let tint {
-                    content.glassEffect(.regular.tint(tint.opacity(0.25)), in: shape)
+                    content
+                        .glassEffect(.clear.tint(tint.opacity(0.26)), in: shape)
+                        .overlay(topRim)
                 } else if interactive {
-                    content.glassEffect(.regular.interactive(), in: shape)
+                    content
+                        .glassEffect(.clear.interactive(), in: shape)
+                        .overlay(topRim)
                 } else {
-                    content.glassEffect(.regular, in: shape)
+                    content
+                        .glassEffect(.clear, in: shape)
+                        .overlay(topRim)
                 }
             } else {
                 content
@@ -381,18 +410,18 @@ private struct AppleBoardGlassModifier<S: InsettableShape>: ViewModifier {
                     GeometryReader { proxy in
                         ZStack {
                             Rectangle()
-                                .fill(.ultraThinMaterial)
+                                .fill(colorScheme == .dark ? Color.white.opacity(0.03) : Color.white.opacity(0.14))
                             if let tint {
-                                tint.opacity(0.18)
+                                tint.opacity(0.22)
                             }
                             LinearGradient(
                                 colors: [
-                                    .white.opacity(0.10),
+                                    .white.opacity(0.18),
                                     .clear,
-                                    .white.opacity(0.05)
+                                    .white.opacity(0.06)
                                 ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
+                                startPoint: .top,
+                                endPoint: .bottom
                             )
                         }
                         .layerEffect(
@@ -408,7 +437,16 @@ private struct AppleBoardGlassModifier<S: InsettableShape>: ViewModifier {
                     }
                     .clipShape(shape)
                 }
-                .overlay(shape.strokeBorder(.primary.opacity(0.08), lineWidth: 0.75))
+                .overlay(
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.30), .white.opacity(0.08), .clear],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 0.85
+                    )
+                )
             #endif
         }
     }

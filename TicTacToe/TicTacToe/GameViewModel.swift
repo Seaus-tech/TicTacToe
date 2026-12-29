@@ -129,8 +129,8 @@ final class GameViewModel: ObservableObject {
         lastDropRows = 0
         chaosState = ChaosArenaState()
 
-        updatePrediction()
         blitzClock.startTurn()
+        updatePrediction()
 
         if matchMode == .bot && humanPiece == "O" {
             scheduleBotTurn()
@@ -220,6 +220,32 @@ final class GameViewModel: ObservableObject {
     }
 
     func updatePrediction() {
+        #if canImport(ActivityKit)
+        let opponentStr: String = {
+            switch matchMode {
+            case .bot: return "Bot Lv.\(botLevel)"
+            case .online: return onlineManager?.opponentName ?? "Online Rival"
+            case .localPassAndPlay: return "Player 2"
+            }
+        }()
+        let isYourTurn = (matchMode == .localPassAndPlay) || (currentToken == humanPiece)
+        let deadline: Date? = (blitzClock.isEnabled && !isGameOver)
+            ? Date().addingTimeInterval(TimeInterval(blitzClock.remainingSeconds))
+            : nil
+        LiveActivityManager.shared.syncMatch(
+            statusText: resultMessage ?? turnOwnerLabel,
+            currentToken: currentToken,
+            opponentLabel: opponentStr,
+            scoreX: scoreX,
+            scoreO: scoreO,
+            boardSummary: "\(boardSize.subtitle) · \(activeGameMode.displayName)",
+            isYourTurn: isYourTurn,
+            isGameOver: isGameOver,
+            moveCount: moveHistory.count,
+            turnDeadline: deadline
+        )
+        #endif
+
         guard !isGameOver else {
             prediction = BoardPrediction(isInevitableTie: false, tieHintMessage: nil, bestMove: nil)
             return
@@ -240,8 +266,8 @@ final class GameViewModel: ObservableObject {
         let winningToken = forfeitingToken == "X" ? "O" : "X"
         winner = winningToken
         recordOutcome(winnerToken: winningToken)
-        updatePrediction()
         blitzClock.stop()
+        updatePrediction()
     }
 
     private func resolvedTargetIndex(for index: Int) -> Int? {
@@ -257,34 +283,27 @@ final class GameViewModel: ObservableObject {
                 }
             }
             return nil
-        }
-
-        // Ghost cells count as blocked (empty on the board but reserved)
-        if isChaosMode && chaosState.ghostCells[index] != nil { return nil }
-        return board[index].isEmpty ? index : nil
-    }
-
-    private func place(token: String, at index: Int) {
-        let n = boardSize.dimension
-
-        // Expire ghost decoys placed by the opponent on this actor's previous turn
-        if isChaosMode {
+            }
+            // Ghost cells count as blocked (empty on the board but reserved)
+            if isChaosMode && chaosState.ghostCells[index] != nil { return nil }
+            return board[index].isEmpty ? index : nil
+            }
+            private func place(token: String, at index: Int) {
+            let n = boardSize.dimension
+            // Expire ghost decoys placed by the opponent on this actor's previous turn
+            if isChaosMode {
             chaosState.expireGhosts(for: token)
-        }
-
-        board[index] = token
-
-        let row = index / n
-        lastPlacedIndex = index
-        lastDropRows = activeGameMode == .gravityDrop ? max(1, row + 1) : 0
-        moveAnimationID += 1
-
-        SoundAndHaptics.shared.playPiecePlaced(
+            }
+            board[index] = token
+            let row = index / n
+            lastPlacedIndex = index
+            lastDropRows = activeGameMode == .gravityDrop ? max(1, row + 1) : 0
+            moveAnimationID += 1
+            SoundAndHaptics.shared.playPiecePlaced(
             isX: token == "X",
             isGravityDrop: activeGameMode == .gravityDrop
-        )
-
-        if activeGameMode == .quantumFading {
+            )
+            if activeGameMode == .quantumFading {
             let maxActivePieces = max(6, n * 2)
             let tokenMoves = moveHistory.filter { board[$0] == token && !chaosState.shieldedCells.contains($0) }
             if tokenMoves.count >= maxActivePieces, let oldest = tokenMoves.first {
@@ -307,8 +326,8 @@ final class GameViewModel: ObservableObject {
             winner = actorToken
             }
             recordOutcome(winnerToken: winner)
-            updatePrediction()
             blitzClock.stop()
+            updatePrediction()
             return
             }
             if !board.contains("") {
@@ -320,13 +339,13 @@ final class GameViewModel: ObservableObject {
             SoundAndHaptics.shared.playDrawTone()
             ratingStore.record(result: .draw, size: boardSize, mode: activeGameMode)
             rematchQueue.offer()
-            updatePrediction()
             blitzClock.stop()
+            updatePrediction()
             return
             }
             currentToken = actorToken == "X" ? "O" : "X"
-            updatePrediction()
             blitzClock.startTurn()
+            updatePrediction()
             }
             private func recordOutcome(winnerToken: String?) {
             guard let winnerToken else { return }
@@ -416,7 +435,7 @@ final class GameViewModel: ObservableObject {
             }
             // 2. Standard AI move selection (single action per turn — no bonus post-move shield)
             let move = await Task.detached(priority: .userInitiated) {
-            await AILogic.chooseMove(
+            AILogic.chooseMove(
             board: boardSnapshot,
             size: sizeSnapshot,
             botPiece: botToken,

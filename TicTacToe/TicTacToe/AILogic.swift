@@ -1,6 +1,6 @@
 import Foundation
 
-enum AILogic {
+nonisolated enum AILogic {
     static func chooseMove(
         board: [String],
         size: BoardSize,
@@ -22,14 +22,29 @@ enum AILogic {
             return candidates.randomElement()
         }
 
-        // Rank all legal moves from best to worst using depth-bounded Alpha-Beta + tactical heuristics
-        let maxDepth: Int
+        let n = size.dimension
+        let emptyCount = candidates.count
+        let requestedDepth: Int
         switch level {
-        case 2: maxDepth = 2   // Normal
-        case 3: maxDepth = 4   // Medium
-        case 4: maxDepth = 6   // Hard
-        default: maxDepth = (size.dimension == 3 && mode == .classic) ? 9 : 6 // Super Hard
+        case 2: requestedDepth = 2 // Normal
+        case 3: requestedDepth = 3 // Medium
+        case 4: requestedDepth = 4 // Hard
+        default: requestedDepth = (n == 3 && mode == .classic) ? 9 : 5 // Super Hard
         }
+
+        // Scale max search depth by grid dimension so 4x4 through 15x15 never hang or explode
+        let gridDepthCap: Int
+        switch n {
+        case 3:
+            gridDepthCap = 9
+        case 4:
+            gridDepthCap = (emptyCount <= 8) ? 5 : 4
+        case 5...7:
+            gridDepthCap = 3
+        default: // 8x8 ... 15x15
+            gridDepthCap = 2
+        }
+        let maxDepth = min(requestedDepth, gridDepthCap)
 
         let ranked = rankMoves(
             board: board,
@@ -60,12 +75,11 @@ enum AILogic {
         }
 
         // Level 4 (Hard): 15% chance to pick the 2nd-best move when safe
-        if level == 4 && ranked.count >= 2 && Int.random(in: 1...100) <= 15 {
+        if level == 4 && ranked.count >= 2 && !top.isForcedDefense && Int.random(in: 1...100) <= 15 {
             return ranked[1].index
         }
 
-        // Level 5 (Super Hard): Plays like a fierce human master—punishes mistakes immediately,
-        // yet has a subtle ~12% human-like variance on non-critical moves so clever traps can beat it.
+        // Level 5 (Super Hard): Punishes mistakes immediately, with subtle ~12% variance on quiet moves
         if level >= 5 && ranked.count >= 2 && !top.isForcedDefense && Int.random(in: 1...100) <= 12 {
             return ranked[1].index
         }
@@ -95,8 +109,17 @@ enum AILogic {
         let center = (n / 2) * n + (n / 2)
         let corners: Set<Int> = [0, n - 1, (n - 1) * n, n * n - 1]
 
-        // Filter candidates to active neighborhood on large boards (8x8, 12x12, 15x15) for fast search
-        let focusedCandidates = filterActiveZone(candidates: candidates, board: board, dimension: n)
+        // Order and focus candidates (active neighborhood for 5x5+ grids)
+        let focusedCandidates = orderAndFilterCandidates(
+            candidates: candidates,
+            board: board,
+            dimension: n,
+            center: center,
+            corners: corners
+        )
+
+        var nodesVisited = 0
+        let nodeBudget = (n == 3) ? 50_000 : 10_000
 
         var results: [ScoredMove] = []
         for idx in focusedCandidates {
@@ -106,7 +129,7 @@ enum AILogic {
             let directWin = didWin(board: nextBoard, size: size, mode: mode, lastToken: botPiece)
             if directWin {
                 results.append(ScoredMove(index: idx, score: 100_000, isImmediateWin: true, isForcedDefense: false))
-                continue
+                return results
             }
 
             // Check if this move blocks an immediate human win
@@ -114,22 +137,29 @@ enum AILogic {
             humanTest[idx] = humanPiece
             let blocksHumanWin = didWin(board: humanTest, size: size, mode: mode, lastToken: humanPiece)
 
-            var score = alphaBeta(
-                board: &nextBoard,
-                depth: maxDepth - 1,
-                alpha: -90_000,
-                beta: 90_000,
-                isBotTurn: false,
-                size: size,
-                mode: mode,
-                botPiece: botPiece,
-                humanPiece: humanPiece
-            )
+            var score: Int
+            if maxDepth <= 1 || nodesVisited >= nodeBudget {
+                score = evaluateHeuristic(board: nextBoard, size: size, mode: mode, botPiece: botPiece, humanPiece: humanPiece)
+            } else {
+                score = alphaBeta(
+                    board: &nextBoard,
+                    depth: maxDepth - 1,
+                    alpha: -90_000,
+                    beta: 90_000,
+                    isBotTurn: false,
+                    size: size,
+                    mode: mode,
+                    botPiece: botPiece,
+                    humanPiece: humanPiece,
+                    nodesVisited: &nodesVisited,
+                    nodeBudget: nodeBudget
+                )
+            }
 
-            // Positional tie-breakers (Center > Corners > Edges)
+            // Positional & tactical tie-breakers
             if idx == center { score += 14 }
             else if corners.contains(idx) { score += 8 }
-            if blocksHumanWin { score += 45 }
+            if blocksHumanWin { score += 1_500 }
 
             results.append(ScoredMove(
                 index: idx,
@@ -151,8 +181,12 @@ enum AILogic {
         size: BoardSize,
         mode: GameMode,
         botPiece: String,
-        humanPiece: String
+        humanPiece: String,
+        nodesVisited: inout Int,
+        nodeBudget: Int
     ) -> Int {
+        nodesVisited += 1
+
         if didWin(board: board, size: size, mode: mode, lastToken: botPiece) {
             return 10_000 + depth * 100
         }
@@ -161,11 +195,21 @@ enum AILogic {
         }
 
         let moves = legalMoves(board: board, size: size, mode: mode)
-        if moves.isEmpty || depth <= 0 {
+        if moves.isEmpty || depth <= 0 || nodesVisited >= nodeBudget {
             return evaluateHeuristic(board: board, size: size, mode: mode, botPiece: botPiece, humanPiece: humanPiece)
         }
 
-        let focused = filterActiveZone(candidates: moves, board: board, dimension: size.dimension)
+        let n = size.dimension
+        let center = (n / 2) * n + (n / 2)
+        let corners: Set<Int> = [0, n - 1, (n - 1) * n, n * n - 1]
+        let focused = orderAndFilterCandidates(
+            candidates: moves,
+            board: board,
+            dimension: n,
+            center: center,
+            corners: corners
+        )
+
         var alpha = alpha
         var beta = beta
 
@@ -182,12 +226,14 @@ enum AILogic {
                     size: size,
                     mode: mode,
                     botPiece: botPiece,
-                    humanPiece: humanPiece
+                    humanPiece: humanPiece,
+                    nodesVisited: &nodesVisited,
+                    nodeBudget: nodeBudget
                 )
                 board[idx] = ""
                 best = max(best, val)
                 alpha = max(alpha, val)
-                if beta <= alpha { break }
+                if beta <= alpha || nodesVisited >= nodeBudget { break }
             }
             return best
         } else {
@@ -203,12 +249,14 @@ enum AILogic {
                     size: size,
                     mode: mode,
                     botPiece: botPiece,
-                    humanPiece: humanPiece
+                    humanPiece: humanPiece,
+                    nodesVisited: &nodesVisited,
+                    nodeBudget: nodeBudget
                 )
                 board[idx] = ""
                 best = min(best, val)
                 beta = min(beta, val)
-                if beta <= alpha { break }
+                if beta <= alpha || nodesVisited >= nodeBudget { break }
             }
             return best
         }
@@ -234,109 +282,116 @@ enum AILogic {
         return board.indices.filter { board[$0].isEmpty }
     }
 
-    private static func filterActiveZone(candidates: [Int], board: [String], dimension n: Int) -> [Int] {
-        guard n >= 8 else { return candidates }
-        let occupied = board.indices.filter { !board[$0].isEmpty }
-        if occupied.isEmpty {
-            let mid = (n / 2) * n + (n / 2)
-            return candidates.contains(mid) ? [mid] : Array(candidates.prefix(6))
-        }
-
-        let near = candidates.filter { idx in
-            let r = idx / n
-            let c = idx % n
-            return occupied.contains { occ in
-                abs((occ / n) - r) <= 2 && abs((occ % n) - c) <= 2
-            }
-        }
-        return near.isEmpty ? Array(candidates.prefix(12)) : Array(near.prefix(18))
-    }
-
-    private static func immediateBlockMove(
-        board: [String],
+    private static func orderAndFilterCandidates(
         candidates: [Int],
-        size: BoardSize,
-        mode: GameMode,
-        botPiece: String,
-        humanPiece: String
-    ) -> Int? {
-        for idx in candidates {
-            var copy = board
-            copy[idx] = humanPiece
-            if didWin(board: copy, size: size, mode: mode, lastToken: humanPiece) {
-                return idx
-            }
+        board: [String],
+        dimension n: Int,
+        center: Int,
+        corners: Set<Int>
+    ) -> [Int] {
+        let sorted = candidates.sorted { a, b in
+            let scoreA = (a == center ? 2 : (corners.contains(a) ? 1 : 0))
+            let scoreB = (b == center ? 2 : (corners.contains(b) ? 1 : 0))
+            return scoreA > scoreB
         }
-        return nil
-    }
-
-    private static func didWin(board: [String], size: BoardSize, mode: GameMode, lastToken: String) -> Bool {
-        let otherToken = lastToken == "X" ? "O" : "X"
-        if mode == .inverse {
-            return hasLine(board: board, size: size, token: otherToken)
-        }
-        return hasLine(board: board, size: size, token: lastToken)
-    }
-
-    private static func hasLine(board: [String], size: BoardSize, token: String) -> Bool {
-        let n = size.dimension
-        let target = size.winLength
-        let dirs = [(0, 1), (1, 0), (1, 1), (1, -1)]
-
-        for r in 0..<n {
-            for c in 0..<n where board[r * n + c] == token {
-                for (dr, dc) in dirs {
-                    var count = 0
-                    for step in 0..<target {
-                        let nr = r + dr * step
-                        let nc = c + dc * step
-                        guard nr >= 0, nr < n, nc >= 0, nc < n, board[nr * n + nc] == token else { break }
-                        count += 1
-                        }
-                        if count == target { return true }
-                        }
-                        }
-                        }
-                        return false
-                        }
-                        private static func evaluateHeuristic(
-                        board: [String],
-                        size: BoardSize,
-                        mode: GameMode,
-                        botPiece: String,
-                        humanPiece: String
-                        ) -> Int {
-                        let n = size.dimension
-                        let target = size.winLength
-                        let dirs = [(0, 1), (1, 0), (1, 1), (1, -1)]
-                        let sign = (mode == .inverse) ? -1 : 1
-                        var total = 0
-                        for r in 0..<n {
-                        for c in 0..<n {
-                        for (dr, dc) in dirs {
-                        var botCount = 0
-                        var humanCount = 0
-                        var valid = true
-                        for step in 0..<target {
-                        let nr = r + dr * step
-                        let nc = c + dc * step
-                        guard nr >= 0, nr < n, nc >= 0, nc < n else {
-                        valid = false
-                        break
-                        }
-                        let cell = board[nr * n + nc]
-                        if cell == botPiece { botCount += 1 }
-                        else if cell == humanPiece { humanCount += 1 }
-                        }
-                        guard valid else { continue }
-                        if botCount > 0 && humanCount == 0 {
-                        total += botCount * botCount * 12
-                        } else if humanCount > 0 && botCount == 0 {
-                        total -= humanCount * humanCount * 14
-                        }
-                        }
-                        }
-                        }
-                        return total * sign
-                        }
-                        }
+guard n >= 5 else { return sorted }
+let occupied = board.indices.filter { !board[$0].isEmpty }
+if occupied.isEmpty {
+return Array(sorted.prefix(6))
+}
+let radius = (n >= 8) ? 2 : 2
+let near = sorted.filter { idx in
+let r = idx / n
+let c = idx % n
+return occupied.contains { occ in
+abs((occ / n) - r) <= radius && abs((occ % n) - c) <= radius
+}
+}
+let maxCandidates = (n >= 8) ? 14 : 16
+return near.isEmpty ? Array(sorted.prefix(maxCandidates)) : Array(near.prefix(maxCandidates))
+}
+private static func immediateBlockMove(
+board: [String],
+candidates: [Int],
+size: BoardSize,
+mode: GameMode,
+botPiece: String,
+humanPiece: String
+) -> Int? {
+for idx in candidates {
+var copy = board
+copy[idx] = humanPiece
+if didWin(board: copy, size: size, mode: mode, lastToken: humanPiece) {
+return idx
+}
+}
+return nil
+}
+private static func didWin(board: [String], size: BoardSize, mode: GameMode, lastToken: String) -> Bool {
+let otherToken = lastToken == "X" ? "O" : "X"
+if mode == .inverse {
+return hasLine(board: board, size: size, token: otherToken)
+}
+return hasLine(board: board, size: size, token: lastToken)
+}
+private static func hasLine(board: [String], size: BoardSize, token: String) -> Bool {
+let n = size.dimension
+let target = size.winLength
+let dirs = [(0, 1), (1, 0), (1, 1), (1, -1)]
+for r in 0..<n {
+for c in 0..<n where board[r * n + c] == token {
+for (dr, dc) in dirs {
+var count = 0
+for step in 0..<target {
+let nr = r + dr * step
+let nc = c + dc * step
+guard nr >= 0, nr < n, nc >= 0, nc < n, board[nr * n + nc] == token else { break }
+count += 1
+}
+if count == target { return true }
+}
+}
+}
+return false
+}
+private static func evaluateHeuristic(
+board: [String],
+size: BoardSize,
+mode: GameMode,
+botPiece: String,
+humanPiece: String
+) -> Int {
+let n = size.dimension
+let target = size.winLength
+let dirs = [(0, 1), (1, 0), (1, 1), (1, -1)]
+let sign = (mode == .inverse) ? -1 : 1
+var total = 0
+for r in 0..<n {
+for c in 0..<n {
+for (dr, dc) in dirs {
+var botCount = 0
+var humanCount = 0
+var valid = true
+for step in 0..<target {
+let nr = r + dr * step
+let nc = c + dc * step
+guard nr >= 0, nr < n, nc >= 0, nc < n else {
+valid = false
+break
+}
+let cell = board[nr * n + nc]
+if cell == botPiece { botCount += 1 }
+else if cell == humanPiece { humanCount += 1 }
+}
+guard valid else { continue }
+if botCount > 0 && humanCount == 0 {
+total += botCount * botCount * 12
+} else if humanCount > 0 && botCount == 0 {
+total -= humanCount * humanCount * 14
+}
+}
+}
+}
+return total * sign
+}
+}
