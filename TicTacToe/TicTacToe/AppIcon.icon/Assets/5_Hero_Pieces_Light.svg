@@ -1,27 +1,24 @@
-<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://w3.org">
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <!-- Apple HIG System Pink/Red -->
     <linearGradient id="higPink" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FF3B30" />
+      <stop offset="0%" stop-color="#FF453A" />
       <stop offset="100%" stop-color="#FF2D55" />
     </linearGradient>
-
-    <!-- Apple HIG System Blue -->
     <linearGradient id="higBlue" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#32ADE6" />
-      <stop offset="100%" stop-color="#007AFF" />
+      <stop offset="100%" stop-color="#0A84FF" />
     </linearGradient>
   </defs>
 
-  <!-- Two Classic Apple Red/Pink X's -->
-  <g stroke="url(#higPink)" stroke-width="58" stroke-linecap="round">
-    <line x1="235" y1="235" x2="395" y2="395" />
-    <line x1="395" y1="235" x2="235" y2="395" />
+  <!-- Two optically balanced Apple System Red/Pink X pieces -->
+  <g stroke="url(#higPink)" stroke-width="60" stroke-linecap="round">
+    <line x1="232" y1="232" x2="394" y2="394" />
+    <line x1="394" y1="232" x2="232" y2="394" />
 
-    <line x1="629" y1="629" x2="789" y2="789" />
-    <line x1="789" y1="629" x2="629" y2="789" />
+    <line x1="630" y1="630" x2="792" y2="792" />
+    <line x1="792" y1="630" x2="630" y2="792" />
   </g>
 
-  <!-- One Classic Apple System Blue O -->
-  <circle cx="709" cy="315" r="88" stroke="url(#higBlue)" stroke-width="58" fill="none" />
+  <!-- One optically balanced Apple System Blue O piece -->
+  <circle cx="711" cy="313" r="88" stroke="url(#higBlue)" stroke-width="60" fill="none" />
 </svg>

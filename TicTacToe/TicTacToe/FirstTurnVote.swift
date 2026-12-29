@@ -11,9 +11,18 @@ import Security
 import SwiftUI
 import Combine
 
-enum FirstTurnVote: String, Codable, Equatable {
+enum FirstTurnVote: String, Codable, Equatable, CaseIterable {
     case selfFirst
     case opponentFirst
+
+    var title: String {
+        switch self {
+        case .selfFirst:
+            return "I Go First (X)"
+        case .opponentFirst:
+            return "Rival Goes First (X)"
+        }
+    }
 }
 
 struct FirstTurnDecision: Equatable {
